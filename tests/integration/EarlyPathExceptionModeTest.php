@@ -559,9 +559,8 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 	/**
 	 * The fields that answer a rendered arithmetic interstitial correctly.
 	 *
-	 * The math provider signs `answer|expiry` into a hidden field, so the
-	 * expected answer is readable from the page -- the signature, not secrecy,
-	 * is what stops it being altered.
+	 * Since kanopi/firewall 2.39.0 the hidden state carries only an HMAC of
+	 * the answer, so it is worked out from the question, as a visitor would.
 	 *
 	 * @param string $page The interstitial.
 	 *
@@ -576,7 +575,8 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 			$fields[ html_entity_decode( $match[1] ) ] = html_entity_decode( $match[2] );
 		}
 
-		$fields['challenge_answer'] = strtok( $fields['challenge_state'] ?? '', '|' );
+		// The question is in the page; the answer is not (kanopi/firewall 2.39.0, #487).
+		$fields['challenge_answer'] = preg_match( '/What is (\d+) \+ (\d+)\?/', $page, $sum ) ? (string) ( (int) $sum[1] + (int) $sum[2] ) : '';
 
 		return $fields;
 	}

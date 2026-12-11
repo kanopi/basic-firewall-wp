@@ -262,7 +262,8 @@ final class BlockModeNoticeTest extends Settings_Snapshot {
 			$fields[ html_entity_decode( $match[1] ) ] = html_entity_decode( $match[2] );
 		}
 
-		$fields['challenge_answer'] = strtok( $fields['challenge_state'] ?? '', '|' );
+		// The question is in the page; the answer is not (kanopi/firewall 2.39.0, #487).
+		$fields['challenge_answer'] = preg_match( '/What is (\d+) \+ (\d+)\?/', $page, $sum ) ? (string) ( (int) $sum[1] + (int) $sum[2] ) : '';
 
 		return $fields;
 	}

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "80cebea62149b2a77e228f29e216e807",
+    "content-hash": "3671ce5971d6f86936902228770de127",
     "packages": [
         {
             "name": "composer/ca-bundle",
@@ -549,16 +549,16 @@
         },
         {
             "name": "kanopi/firewall",
-            "version": "v2.38.0",
+            "version": "v2.39.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/kanopi/firewall.git",
-                "reference": "1416ae9912f5d7d1d80ac564579c12cf307d1cfc"
+                "reference": "98227665a39e885bfddfcc2e86160046ed77dbd7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/kanopi/firewall/zipball/1416ae9912f5d7d1d80ac564579c12cf307d1cfc",
-                "reference": "1416ae9912f5d7d1d80ac564579c12cf307d1cfc",
+                "url": "https://api.github.com/repos/kanopi/firewall/zipball/98227665a39e885bfddfcc2e86160046ed77dbd7",
+                "reference": "98227665a39e885bfddfcc2e86160046ed77dbd7",
                 "shasum": ""
             },
             "require": {
@@ -627,9 +627,9 @@
             "description": "Evaluate the requests for malicious items.",
             "support": {
                 "issues": "https://github.com/kanopi/firewall/issues",
-                "source": "https://github.com/kanopi/firewall/tree/v2.38.0"
+                "source": "https://github.com/kanopi/firewall/tree/v2.39.0"
             },
-            "time": "2026-10-07T22:04:53+00:00"
+            "time": "2026-12-11T23:37:13+00:00"
         },
         {
             "name": "matomo/device-detector",

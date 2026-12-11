@@ -7,6 +7,29 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### What changes on upgrade
+
+- **The math challenge no longer puts its answer in the page**
+  ([kanopi/firewall#487](https://github.com/kanopi/firewall/issues/487)). The
+  hidden state carries only an HMAC of the answer, so a script can no longer
+  post it back without reading the question. A math interstitial rendered
+  before the upgrade and answered after it is refused once.
+- **The log table gains an `outcome` column**
+  ([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)). Until
+  it is added, each request that logs a verdict makes one failed insert and
+  writes the outcome into `context` instead. Add it with **Add missing table indexes** on
+  the Logging screen, or `wp basic-firewall migrate` (#75 makes this visible).
+- **Served challenges are logged at `warning`**, as blocks are, so every
+  handler at the default level now records them.
+- **Concurrent writers of one block or one spent challenge solution no longer
+  both win**
+  ([kanopi/firewall#486](https://github.com/kanopi/firewall/issues/486)).
+  Nothing to do.
+
+### Changed
+
+- **Requires and bundles kanopi/firewall 2.39.0** (from 2.38.0) (#74).
+
 ## [1.0.0-rc.9]
 
 **Ninth release candidate for 1.0.0.** Published as a GitHub pre-release, so
