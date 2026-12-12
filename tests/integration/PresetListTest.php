@@ -52,7 +52,8 @@ final class PresetListTest extends Honoured_Settings {
 		$this->assertArrayNotHasKey( 'logging-pantheon', $applicable );
 		$this->assertArrayNotHasKey( 'challenge-pantheon', $applicable );
 		$this->assertArrayHasKey( 'headless-browsers', $applicable, 'A preset that adds rules was withheld.' );
-		$this->assertArrayHasKey( 'storage-pantheon', $applicable, 'storage-pantheon is out of scope here and should be unchanged.' );
+		// Withheld too since #86: it overrides the Storage screen the same way. See StoragePresetConversionTest.
+		$this->assertArrayNotHasKey( 'storage-pantheon', $applicable );
 
 		$incompatible = $presets->incompatible();
 

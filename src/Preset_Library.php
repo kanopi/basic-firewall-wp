@@ -26,6 +26,15 @@ use Symfony\Component\Yaml\Yaml;
 final class Preset_Library {
 
 	/**
+	 * Top-level keys a screen of this plugin writes into the compiled file.
+	 *
+	 * A preset that sets only these configures nothing of its own and
+	 * overrides a screen, because an include overrides the file that includes
+	 * it (#77, #86).
+	 */
+	private const SCREEN_OWNED = array( 'challenge', 'storage', 'logger', 'global' );
+
+	/**
 	 * Resolved preset definitions, keyed by name.
 	 *
 	 * @var array<string, array<string, mixed>>|null
@@ -186,6 +195,12 @@ final class Preset_Library {
 	 *   screen's name. Pantheon's cookie prefix belongs on the Challenge screen
 	 *   (#78).
 	 *
+	 * - **Only storage settings**, as `storage-pantheon.yml` is (#86), and the
+	 *   same for any other key a screen owns: the preset would replace the
+	 *   screen's block list, logger or globals unseen. A site that had
+	 *   storage-pantheon on is moved to the Storage screen's equivalent by
+	 *   upgrade routine 15 (Storage_Preset_Conversion).
+	 *
 	 * @param string $name Preset name.
 	 */
 	private function inert_reason( string $name ): ?string {
@@ -208,6 +223,20 @@ final class Preset_Library {
 
 		if ( array( 'challenge' ) === array_keys( $config ) ) {
 			return __( 'This rule set only sets challenge settings, such as the provider and the pass cookie name. Enabled, it would override what the Challenge screen says while the screen kept showing its own values. Set them on the Challenge screen instead.', 'basic-firewall' );
+		}
+
+		if ( array( 'storage' ) === array_keys( $config ) ) {
+			return __( 'This rule set only sets where blocked clients are stored. Enabled, it would replace the Storage screen\'s block list while the Storage screen, Site Health and Blocked clients kept describing the screen\'s. Choose database storage with WordPress\'s connection on the Storage screen instead, which on Pantheon is the same database.', 'basic-firewall' );
+		}
+
+		$owned = array_intersect( array_keys( $config ), self::SCREEN_OWNED );
+
+		if ( array() !== $config && count( $owned ) === count( $config ) ) {
+			return sprintf(
+				/* translators: %s: the settings the rule set would replace, such as "logger, global". */
+				__( 'This rule set only sets %s, which this plugin\'s screens own. Enabled, it would override them while the screens kept showing their own values.', 'basic-firewall' ),
+				implode( ', ', $owned )
+			);
 		}
 
 		return null;
