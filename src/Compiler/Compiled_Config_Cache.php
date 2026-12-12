@@ -265,6 +265,9 @@ TXT;
 				 */
 				'pass_cookie'        => self::compiled_pass_cookie( $compiled ),
 
+				// And its path, for the marker set beside it (library 2.40.0).
+				'pass_path'          => is_string( $compiled['challenge']['cookie_path'] ?? null ) ? $compiled['challenge']['cookie_path'] : '/',
+
 				/*
 				 * What was written, for Diagnostics to compare each web
 				 * request's view of the file against (#41). The compile may
@@ -411,6 +414,15 @@ TXT;
 		}
 
 		return Pass_Cookie::name( (string) Plugin::instance()->settings()->get( 'challenge.cookie_name', '' ) );
+	}
+
+	/**
+	 * The path the compiled file scopes the pass cookie to: `/` unless set.
+	 */
+	public function pass_path(): string {
+		$path = $this->meta()['pass_path'] ?? null;
+
+		return is_string( $path ) ? Pass_Cookie::path( $path ) : '/';
 	}
 
 	/**

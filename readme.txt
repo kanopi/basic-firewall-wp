@@ -61,6 +61,12 @@ the log for a few days, then switch to Block.
 If you do lock yourself out, `define( 'BASIC_FIREWALL_ENABLED', false );` in
 wp-config.php takes effect on the next request and needs no database access.
 
+**Bundled code**
+
+The challenge page's ALTCHA widget (MIT licence, `assets/vendor/altcha/`) ships
+with the plugin and is served from your site, so the default challenge contacts
+no third party.
+
 == Installation ==
 
 With WP-CLI, which always installs the current release:

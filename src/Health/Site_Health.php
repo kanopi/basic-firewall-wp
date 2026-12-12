@@ -11,6 +11,7 @@ namespace Kanopi\BasicFirewall\Health;
 
 use Kanopi\BasicFirewall\Admin\Admin;
 use Kanopi\BasicFirewall\Cache\Cache_Backend;
+use Kanopi\BasicFirewall\Challenge\Pass_Cookie;
 use Kanopi\BasicFirewall\Install\Activator;
 use Kanopi\BasicFirewall\Install\Mu_Loader;
 use Kanopi\BasicFirewall\Install\Upgrader;
@@ -98,11 +99,13 @@ final class Site_Health {
 			'bootstrap'    => __( 'Basic Firewall wp-config.php snippet', 'basic-firewall' ),
 			'evaluation'   => __( 'Basic Firewall evaluation point', 'basic-firewall' ),
 			'proxy'        => __( 'Basic Firewall client IP', 'basic-firewall' ),
+			'pass_cookie'  => __( 'Basic Firewall challenge pass cookie', 'basic-firewall' ),
 			'mode'         => __( 'Basic Firewall operating mode', 'basic-firewall' ),
 			'storage'      => __( 'Basic Firewall block list storage', 'basic-firewall' ),
 			'redis_secret' => __( 'Basic Firewall Redis password', 'basic-firewall' ),
 			'cache'        => __( 'Basic Firewall cache', 'basic-firewall' ),
 			'logging'      => __( 'Basic Firewall logging', 'basic-firewall' ),
+			'tables'       => __( 'Basic Firewall database tables', 'basic-firewall' ),
 			'records'      => __( 'Basic Firewall block records', 'basic-firewall' ),
 			'upgrade'      => __( 'Basic Firewall upgrades', 'basic-firewall' ),
 		);
@@ -144,11 +147,13 @@ final class Site_Health {
 			'bootstrap'   => self::check_bootstrap(),
 			'evaluation'  => self::check_evaluation(),
 			'proxy'       => self::check_proxy(),
+			'pass_cookie' => self::check_pass_cookie(),
 			'mode'        => self::check_mode(),
 			'storage'     => self::check_storage(),
 			'redis_secret' => self::check_redis_secret(),
 			'cache'       => self::check_cache(),
 			'logging'     => self::check_logging(),
+			'tables'      => self::check_tables(),
 			'records'     => self::check_records(),
 			'upgrade'     => self::check_upgrade(),
 			default       => self::ok( __( 'Unknown test', 'basic-firewall' ), '' ),
@@ -2403,6 +2408,193 @@ final class Site_Health {
 				esc_html__( '%d log handler(s) enabled.', 'basic-firewall' ),
 				count( $enabled )
 			)
+		);
+	}
+
+	/**
+	 * Will the pass a solved challenge issues come back?
+	 *
+	 * Pantheon's Global CDN strips every cookie whose name does not start
+	 * with `STYXKEY_` before the request reaches PHP. A pass under any other
+	 * name never returns, so a visitor who solves a challenge is challenged
+	 * again on every request, forever (#78). The default name is prefixed on
+	 * Pantheon; this catches a name somebody chose, on the Challenge screen or
+	 * in the advanced YAML, that the CDN will drop.
+	 *
+	 * Read from the compiled file, which is what both evaluation paths issue
+	 * and read. Critical, because every challenge rule then refuses the
+	 * visitors it was meant to let through after one solve. Pantheon only:
+	 * nothing here knows another host's cookie rules.
+	 *
+	 * @return array{status: string, label: string, description: string, actions: string}
+	 */
+	private static function check_pass_cookie(): array {
+		if ( ! Pass_Cookie::on_pantheon() ) {
+			return self::ok(
+				__( 'The challenge pass cookie is not checked against a host\'s rules', 'basic-firewall' ),
+				esc_html__( 'This check knows Pantheon\'s cookie rules, and this site is not on Pantheon. If visitors are challenged again straight after solving a challenge, your host or CDN may be dropping the cookie: set a name it forwards on the Challenge screen.', 'basic-firewall' )
+			);
+		}
+
+		$compiled = Plugin::instance()->compiled()->contents();
+
+		try {
+			$config = null === $compiled ? array() : Yaml::parse( $compiled );
+		} catch ( \Throwable $e ) {
+			$config = array();
+		}
+
+		$challenge = is_array( $config ) && is_array( $config['challenge'] ?? null ) ? $config['challenge'] : null;
+
+		if ( null === $challenge ) {
+			return self::ok(
+				__( 'No challenge is in use, so no pass cookie is issued', 'basic-firewall' ),
+				esc_html__( 'On Pantheon, a pass cookie must start with STYXKEY_ for the CDN to forward it. The default does.', 'basic-firewall' )
+			);
+		}
+
+		$name = is_string( $challenge['cookie_name'] ?? null ) ? $challenge['cookie_name'] : '';
+
+		if ( '' !== $name && Pass_Cookie::stripped_on_this_host( $name ) ) {
+			return self::critical(
+				/* translators: %s: cookie name. */
+				sprintf( __( 'Pantheon will strip the challenge pass cookie %s', 'basic-firewall' ), $name ),
+				esc_html(
+					sprintf(
+						/* translators: 1: cookie name, 2: a name that works. */
+						__( 'Pantheon\'s Global CDN only forwards cookies whose names start with STYXKEY_. A visitor who solves a challenge never sends %1$s back, so they are challenged again on every request. Rename it on the Challenge screen to one starting STYXKEY_, such as %2$s, or clear the field to use that default.', 'basic-firewall' ),
+						$name,
+						Pass_Cookie::PANTHEON_PREFIX . Pass_Cookie::DEFAULT_NAME
+					)
+				),
+				sprintf(
+					'<p><a href="%s" class="button button-primary">%s</a></p>',
+					esc_url( Admin::url( 'basic-firewall-challenge' ) ),
+					esc_html__( 'Open the Challenge screen', 'basic-firewall' )
+				)
+			);
+		}
+
+		/*
+		 * Forwarded, and so part of the CDN's cache key (kanopi/firewall#514):
+		 * a pass is different for every visitor, so one sent with every page
+		 * gives each visitor who passed their own copy of the site. Not
+		 * critical -- every page still works -- but it costs the caching the
+		 * challenge was likely turned on to protect.
+		 */
+		$path = is_string( $challenge['cookie_path'] ?? null ) ? $challenge['cookie_path'] : '/';
+
+		if ( '/' === $path ) {
+			return self::recommended(
+				__( 'The challenge pass cookie is sent with every page, which splits Pantheon\'s cache', 'basic-firewall' ),
+				esc_html(
+					sprintf(
+						/* translators: %s: cookie name. */
+						__( 'Pantheon\'s CDN keys its cache on STYXKEY_ cookies such as %s, and every visitor\'s pass is different. So a visitor who has passed a challenge misses the cache on every page until the pass expires. If your challenge rules cover only part of the site, set the pass cookie path on the Challenge screen to that part, such as /search, and other pages stay cached. A shorter pass lifetime also shortens the window.', 'basic-firewall' ),
+						$name
+					)
+				),
+				sprintf(
+					'<p><a href="%s" class="button">%s</a></p>',
+					esc_url( Admin::url( 'basic-firewall-challenge' ) ),
+					esc_html__( 'Open the Challenge screen', 'basic-firewall' )
+				)
+			);
+		}
+
+		return self::ok(
+			__( 'The challenge pass cookie reaches PHP on Pantheon', 'basic-firewall' ),
+			esc_html(
+				sprintf(
+					/* translators: 1: cookie name, 2: cookie path. */
+					__( '%1$s starts with STYXKEY_, which Pantheon\'s CDN forwards, and is sent only under %2$s, so pages outside it stay cached.', 'basic-firewall' ),
+					$name,
+					$path
+				)
+			)
+		);
+	}
+
+	/**
+	 * Are the firewall's tables missing a column or index this library declares?
+	 *
+	 * The library creates a table on first write and never alters it after.
+	 * A column or index a release adds therefore reaches an existing site only
+	 * when somebody migrates, and the library's own advice, `bin/firewall-migrate`,
+	 * is a command a plugin user does not have. Library 2.39.0 makes this matter:
+	 * until the log table has its `outcome` column, every request that logs a
+	 * verdict pays a failed insert and writes a warning (kanopi/firewall#490).
+	 *
+	 * Recommended rather than critical: the firewall still enforces and still
+	 * logs, only slower and noisier. Read through Runner::pending_schema_changes(),
+	 * which keeps the answer for a while, because this check also runs behind
+	 * the admin notice on every admin screen.
+	 *
+	 * @return array{status: string, label: string, description: string, actions: string}
+	 */
+	private static function check_tables(): array {
+		$report = Plugin::instance()->runner()->pending_schema_changes();
+
+		if ( null === $report ) {
+			return self::ok(
+				__( 'The firewall\'s tables were not checked', 'basic-firewall' ),
+				esc_html__( 'The firewall configuration could not be loaded, so there was nothing to compare the tables with. The library and compiled configuration checks say why.', 'basic-firewall' )
+			);
+		}
+
+		$action = sprintf(
+			'<p><a href="%s" class="button button-primary">%s</a></p>',
+			esc_url( Admin::url( 'basic-firewall-logging' ) ),
+			esc_html__( 'Open the Logging screen', 'basic-firewall' )
+		);
+
+		if ( array() !== $report['changes'] ) {
+			$items   = array();
+			$outcome = false;
+
+			foreach ( $report['changes'] as $change ) {
+				$items[] = sprintf( '%s %s on %s', (string) $change['kind'], (string) $change['name'], (string) $change['table'] );
+				$outcome = $outcome || ( 'column' === ( $change['kind'] ?? '' ) && 'outcome' === ( $change['name'] ?? '' ) );
+			}
+
+			$description = '<p>' . esc_html__( 'A newer firewall library declares columns or indexes these tables do not have yet. The firewall creates its tables once and never changes them on its own, because altering a table locks it, so they are added only when you say so.', 'basic-firewall' ) . '</p>';
+
+			if ( $outcome ) {
+				$description .= '<p>' . esc_html__( 'The log table has no outcome column. Until it is added, every request that logs a verdict makes one failed database insert, writes the outcome somewhere less useful, and adds a warning to the PHP error log.', 'basic-firewall' ) . '</p>';
+			}
+
+			$description .= '<ul style="list-style:disc;margin-left:2em"><li>' . implode( '</li><li>', array_map( 'esc_html', $items ) ) . '</li></ul>';
+			$description .= '<p>' . wp_kses_post( __( 'Use <strong>Bring tables up to date</strong> on the Logging screen, or run <code>wp basic-firewall migrate</code>. A large log table is locked while an index is built, so choose a quiet moment; <code>wp basic-firewall migrate --dry-run</code> shows the statements first.', 'basic-firewall' ) ) . '</p>';
+
+			return self::recommended(
+				sprintf(
+					/* translators: %d: number of missing columns and indexes. */
+					_n(
+						'A firewall table is missing %d column or index',
+						'Firewall tables are missing %d columns or indexes',
+						count( $items ),
+						'basic-firewall'
+					),
+					count( $items )
+				),
+				$description,
+				$action
+			);
+		}
+
+		if ( array() !== $report['failures'] ) {
+			return self::recommended(
+				__( 'Some firewall tables could not be checked', 'basic-firewall' ),
+				'<ul style="list-style:disc;margin-left:2em"><li>' . implode(
+					'</li><li>',
+					array_map( static fn ( array $failure ): string => esc_html( $failure['label'] . ': ' . $failure['error'] ), $report['failures'] )
+				) . '</li></ul>'
+			);
+		}
+
+		return self::ok(
+			__( 'The firewall\'s tables are up to date', 'basic-firewall' ),
+			esc_html__( 'Every table the firewall writes to has the columns and indexes this release declares.', 'basic-firewall' )
 		);
 	}
 
