@@ -74,6 +74,7 @@ final class Config_Compiler {
 		'redact'      => array(),
 		'defer_login' => false,
 		'pass_cookie' => Pass_Cookie::DEFAULT_NAME,
+		'pass_path'   => '/',
 	);
 
 	/**
@@ -343,6 +344,9 @@ final class Config_Compiler {
 			// The pass cookie's name, as compiled, so the dispatcher on that
 			// path can see a pass that did not come back; see Decision_Dispatcher.
 			'pass_cookie' => Pass_Cookie::name( (string) $settings->get( 'challenge.cookie_name', '' ) ),
+
+			// Its path, so that path's marker is set beside it.
+			'pass_path'   => Pass_Cookie::path( (string) $settings->get( 'challenge.cookie_path', '/' ) ),
 		);
 	}
 
@@ -1623,6 +1627,29 @@ final class Config_Compiler {
 		 */
 		if ( 0 === strpos( $compiled['path'], '/' ) ) {
 			$compiled['submit_url'] = Site_Layout::base_path() . $compiled['path'];
+		}
+
+		/*
+		 * Where the browser sends the pass (library 2.40.0,
+		 * kanopi/firewall#514). On Pantheon the pass is a STYXKEY_ cookie,
+		 * which the CDN keys its cache on, so a pass sent with every page gives
+		 * each visitor who passed their own copy of every page. Scoped to where
+		 * the challenge rules are, pages outside stay cached. Only written
+		 * when set, so the default compiles as before.
+		 */
+		$stored_path = trim( (string) ( $challenge['cookie_path'] ?? '/' ) );
+		$cookie_path = Pass_Cookie::path( $stored_path );
+
+		if ( '' !== $stored_path && '/' !== $stored_path && ! Pass_Cookie::is_valid_path( $stored_path ) ) {
+			$this->problems[] = sprintf(
+				/* translators: %s: the stored path. */
+				__( 'The pass cookie path %s is not a path a browser can use, so the pass is sent with every page instead. Give a path starting with / and without spaces, commas or semicolons on the Challenge screen.', 'basic-firewall' ),
+				$stored_path
+			);
+		}
+
+		if ( '/' !== $cookie_path ) {
+			$compiled['cookie_path'] = $cookie_path;
 		}
 
 		$secret = Challenge_Secret::resolve();

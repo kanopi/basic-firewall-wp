@@ -47,6 +47,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   fixes 2.39.0's atomic `add()` on PostgreSQL and MySQL; nothing to do.
 - **Challenge screen: Answers per question** for the arithmetic challenge,
   default 3 (#74).
+- **Challenge screen: Pass token cookie path** (`challenge.cookie_path`,
+  kanopi/firewall 2.40.0, #78). Scopes the pass cookie and its marker to where
+  the challenge rules are, so on Pantheon, where the CDN keys its cache on
+  `STYXKEY_` cookies, a visitor who passed a challenge no longer misses the
+  cache on every other page
+  ([kanopi/firewall#514](https://github.com/kanopi/firewall/issues/514)). The
+  runner sets the pass under the library's path in exception mode, and Site
+  Health recommends a path on Pantheon while it is `/`. The default, `/`,
+  changes nothing.
 - **The Logging screen's migrate button is now Bring tables up to date**, and
   is the primary button while anything is missing (#75).
 
@@ -61,6 +70,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **On Pantheon, solved challenges no longer repeat forever** (#78). Pantheon's
+  CDN strips cookies not named `STYXKEY_*`, so the default pass cookie
+  `bfw_pass` never came back. With `PANTHEON_ENVIRONMENT` set, the default is
+  now `STYXKEY_bfw_pass`, applied on the first compile after upgrading. The
+  Challenge screen shows the name in use and warns when a chosen name lacks the
+  prefix, and a new Site Health check, **Basic Firewall challenge pass cookie**,
+  is critical while a challenge is in use with a cookie Pantheon will strip.
 - **The retired `logging-pantheon` preset is no longer offered** (#76). Any
   preset whose file says `retired:` is listed under *Not available on this
   site* with the library's note, and left out of the compiled file if a site

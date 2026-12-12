@@ -107,14 +107,24 @@ final class Decision_Dispatcher implements EventDispatcherInterface {
 	private string $pass_cookie;
 
 	/**
+	 * The pass cookie's path, which the marker shares.
+	 *
+	 * @var string
+	 */
+	private string $pass_path;
+
+	/**
 	 * Set up the dispatcher for one firewall.
 	 *
 	 * @param string $pass_cookie The pass cookie's name: the runner's compiled
 	 *                            record, or the runtime sidecar's on the
 	 *                            wp-config.php path. Empty adds no notice.
+	 * @param string $pass_path   Its path (`challenge.cookie_path`), from the
+	 *                            same place.
 	 */
-	public function __construct( string $pass_cookie = '' ) {
+	public function __construct( string $pass_cookie = '', string $pass_path = '/' ) {
 		$this->pass_cookie = $pass_cookie;
+		$this->pass_path   = '' === $pass_path ? '/' : $pass_path;
 	}
 
 	/**
@@ -214,7 +224,7 @@ final class Decision_Dispatcher implements EventDispatcherInterface {
 			}
 
 			$secure = is_object( $request ) && method_exists( $request, 'isSecure' ) && (bool) $request->isSecure();
-			$marker = Pass_Cookie::marker_cookie( $this->pass_cookie, $secure );
+			$marker = Pass_Cookie::marker_cookie( $this->pass_cookie, $secure, null, $this->pass_path );
 
 			// Once per response, if a second firewall on this request announces the same solve.
 			if ( false !== stripos( implode( "\n", headers_list() ), 'Set-Cookie: ' . $marker['name'] . '=' ) ) {

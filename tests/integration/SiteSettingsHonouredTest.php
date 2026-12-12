@@ -125,6 +125,7 @@ final class SiteSettingsHonouredTest extends Honoured_Settings {
 		'challenge.ttl'                                   => 'test_challenge_section',
 		'challenge.path'                                  => 'test_challenge_section',
 		'challenge.cookie_name'                           => 'test_challenge_section',
+		'challenge.cookie_path'                           => 'test_challenge_cookie_path',
 		'challenge.header_name'                           => 'test_challenge_section',
 		'challenge.audience'                              => 'test_challenge_section',
 		'challenge.page.title'                            => 'test_challenge_page',
@@ -1171,6 +1172,34 @@ final class SiteSettingsHonouredTest extends Honoured_Settings {
 		$this->assertStringNotContainsString( 'drop=2', $record );
 		$this->assertStringNotContainsString( '"drop"', $record );
 		$this->assertStringNotContainsString( 'secret', $record );
+	}
+
+	/**
+	 * The pass cookie path reaches the library (2.40.0, kanopi/firewall#514).
+	 */
+	public function test_challenge_cookie_path(): void {
+		$firewall = $this->build(
+			array(
+				'challenge' => array(
+					'provider'    => 'math',
+					'secret'      => str_repeat( 'k', 48 ),
+					'cookie_path' => '/work/',
+				),
+				'rules'     => array(
+					$this->rule(
+						'work',
+						'url',
+						array(
+							'match_type' => 'any',
+							'conditions' => array( self::condition( 'path', 'equals', '/work' ) ),
+						),
+						array( 'response' => 'challenge' )
+					),
+				),
+			)
+		);
+
+		$this->assertSame( '/work', self::property( $firewall, 'challengeConfig' )['cookie_path'] ?? null );
 	}
 
 	/**
