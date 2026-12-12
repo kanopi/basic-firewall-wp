@@ -20,7 +20,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   writes the outcome into `context` instead. Add it with **Add missing table indexes** on
   the Logging screen, or `wp basic-firewall migrate` (#75 makes this visible).
 - **Served challenges are logged at `warning`**, as blocks are, so every
-  handler at the default level now records them.
+  handler at the default level now records them: a line or a row per challenge
+  page served. Check the level of an `error_log` handler, or of an alerting
+  handler set in the Advanced YAML. The Logging screen and README say so (#79).
 - **Concurrent writers of one block or one spent challenge solution no longer
   both win**
   ([kanopi/firewall#486](https://github.com/kanopi/firewall/issues/486)).

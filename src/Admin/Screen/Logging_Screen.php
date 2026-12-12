@@ -37,7 +37,7 @@ final class Logging_Screen extends Screen {
 	 */
 	public function intro(): string {
 		return wp_kses_post(
-			__( 'The firewall logs through Monolog rather than through WordPress, because it runs before WordPress\'s logging exists. Blocks — and, in log-only mode, would-be blocks — are recorded at <code>warning</code>. Keep logs in the private directory: a log under a public directory is downloadable by anyone and discloses exactly which addresses you are blocking.', 'basic-firewall' )
+			__( 'The firewall logs through Monolog rather than through WordPress, because it runs before WordPress\'s logging exists. Blocks and served challenges — and, in log-only mode, would-be blocks and would-be challenges — are recorded at <code>warning</code>, so a handler at <code>warning</code> gets a line or a row for every challenge page served. Keep logs in the private directory: a log under a public directory is downloadable by anyone and discloses exactly which addresses you are blocking.', 'basic-firewall' )
 		);
 	}
 

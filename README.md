@@ -2214,8 +2214,18 @@ can reach. WordPress has no "clear all caches" moment to hook, and
 ## Logging
 
 The firewall logs through Monolog, not through WordPress, because it runs before
-WordPress's logger exists. Blocks — and, in log-only mode, would-be blocks — are
-recorded at `warning`.
+WordPress's logger exists. Blocks and served challenges — and, in log-only mode,
+would-be blocks and would-be challenges — are recorded at `warning`.
+
+Served challenges moved up from `notice` in kanopi/firewall 2.39.0
+([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)), so the
+Log screen can count a challenge rule's work as it counts a block rule's. Every
+handler at `warning`, the default, now gets a line or a row for every challenge
+page served. On a site that challenges search or crawlers that can be most of
+what it logs. Expect a bigger file or table, and if the PHP error log
+(`error_log` handler) or an alerting handler from the Advanced YAML (Slack,
+email) sits at `warning`, consider moving it to `error`. Each line carries an
+`outcome` (`challenged`, `blocked`, `would_block`, …) that tells them apart.
 
 There is no "send events to WordPress" option: WordPress has no log to send them
 to. Every decision is announced as an action instead — see
