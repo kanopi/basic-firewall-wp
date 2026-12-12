@@ -158,10 +158,59 @@ final class Preset_Library {
 	 */
 	public function incompatible_reason( string $name ): ?string {
 		if ( 0 !== strpos( $name, 'wordpress' ) ) {
-			return null;
+			return $this->inert_reason( $name );
 		}
 
 		return __( 'This rule set blocks WordPress\'s own endpoints — /wp-admin, /wp-login.php, /xmlrpc.php and the /wp-json REST API. It is written for sites that do not run WordPress, where those paths are only ever probes. Enabling it here would lock every administrator out of this site and break the block editor.', 'basic-firewall' );
+	}
+
+	/**
+	 * Why a preset would do nothing here, or null when it does something.
+	 *
+	 * Two ways, both new in kanopi/firewall 2.39.0, and both offered by the
+	 * preset list unless something stops them, because it lists every file in
+	 * the library's presets directory:
+	 *
+	 * - **Retired** (kanopi/firewall#500). A file whose top level says
+	 *   `retired: "<why>"` configures nothing, and each load records a warning.
+	 *   The library keeps `logging-pantheon.yml` that way so existing includes
+	 *   still load. Here it is better left out of the compiled file altogether:
+	 *   that also stops the warning, and the reason says what to do instead.
+	 *
+	 * - **Only challenge settings**, as `challenge-pantheon.yml` is
+	 *   (kanopi/firewall#492). The Challenge screen owns those, but an include
+	 *   overrides the file that includes it, so enabling the preset would
+	 *   replace the screen's provider and pass-cookie name without the screen
+	 *   showing it. The plugin's own pass-cookie handling, such as the marker
+	 *   cookie and the "cookie didn't come back" notice, would still follow the
+	 *   screen's name. Pantheon's cookie prefix belongs on the Challenge screen
+	 *   (#78).
+	 *
+	 * @param string $name Preset name.
+	 */
+	private function inert_reason( string $name ): ?string {
+		$preset = $this->read( $name );
+
+		if ( null === $preset ) {
+			return null;
+		}
+
+		$config = $preset['config'];
+
+		if ( array_key_exists( 'retired', $config ) ) {
+			$why = is_string( $config['retired'] ) ? trim( $config['retired'] ) : '';
+
+			return '' === $why
+				? __( 'The firewall library has retired this rule set, and it no longer configures anything.', 'basic-firewall' )
+				/* translators: %s: the library's reason, in English. */
+				: sprintf( __( 'The firewall library has retired this rule set, and it no longer configures anything. Its note: %s', 'basic-firewall' ), $why );
+		}
+
+		if ( array( 'challenge' ) === array_keys( $config ) ) {
+			return __( 'This rule set only sets challenge settings, such as the provider and the pass cookie name. Enabled, it would override what the Challenge screen says while the screen kept showing its own values. Set them on the Challenge screen instead.', 'basic-firewall' );
+		}
+
+		return null;
 	}
 
 	/**
@@ -220,7 +269,21 @@ final class Preset_Library {
 		foreach ( $enabled as $name ) {
 			$preset = $all[ (string) $name ] ?? null;
 
+			/*
+			 * Said, not skipped. From kanopi/firewall 2.39.0 an include naming
+			 * a missing file is a load error, which require_config turns into
+			 * a refusal to start (kanopi/firewall#516), so nothing that is not
+			 * there may be emitted. But a preset that has vanished, because a
+			 * library update removed it or a plugin that contributed it was
+			 * deactivated, still takes rules away, and that is worth knowing.
+			 */
 			if ( null === $preset ) {
+				$this->problems[] = sprintf(
+					/* translators: %s: preset name. */
+					__( 'The preset "%s" is enabled, but neither the firewall library nor any active plugin provides it any more, so its rules were left out. Save the Presets screen to remove it.', 'basic-firewall' ),
+					(string) $name
+				);
+
 				continue;
 			}
 
@@ -247,8 +310,19 @@ final class Preset_Library {
 				continue;
 			}
 
-			if ( isset( $preset['file'] ) && is_readable( (string) $preset['file'] ) ) {
-				$paths[] = (string) $preset['file'];
+			if ( isset( $preset['file'] ) ) {
+				if ( ! is_readable( (string) $preset['file'] ) ) {
+					$this->problems[] = sprintf(
+						/* translators: 1: preset name, 2: file path. */
+						__( 'The preset "%1$s" could not be read from %2$s, so its rules were left out.', 'basic-firewall' ),
+						(string) $name,
+						(string) $preset['file']
+					);
+
+					continue;
+				}
+
+				$paths[] = $this->portable_path( (string) $preset['file'] );
 
 				continue;
 			}
@@ -269,6 +343,33 @@ final class Preset_Library {
 		}
 
 		return $paths;
+	}
+
+	/**
+	 * A shipped preset's path as the library's own `{presets_dir}` token.
+	 *
+	 * The compiled file lives in the uploads directory, which hosts copy
+	 * between environments: pull a live site's files into a local one and its
+	 * compiled file comes along. An absolute path into one environment's plugin
+	 * directory names a file that is not there in the other. From
+	 * kanopi/firewall 2.39.0 that is a load error, and under require_config a
+	 * refusal to start (#81). The token resolves to the presets directory
+	 * beside whichever copy of the library reads the file, which is the
+	 * directory this list was read from.
+	 *
+	 * Anything outside that directory, a filtered preset with a file of its
+	 * own, is left absolute: there is no token for it.
+	 *
+	 * @param string $file Absolute path.
+	 */
+	private function portable_path( string $file ): string {
+		$dir = $this->library_preset_dir();
+
+		if ( null === $dir || dirname( $file ) !== $dir ) {
+			return $file;
+		}
+
+		return '{presets_dir}/' . basename( $file );
 	}
 
 	/**

@@ -346,4 +346,43 @@ final class UpgradeRoutinesTest extends Settings_Snapshot {
 		$this->assertSame( $rules, $again );
 		$this->assertSame( 1, $saves, 'Routine 13 wrote settings that held no license key.' );
 	}
+
+	/**
+	 * Routine 14 keeps math on a site whose stored document names no provider (#80).
+	 *
+	 * The default is now ALTCHA and defaults are filled in on read, so without
+	 * it such a site would switch challenge on upgrade. A stored provider,
+	 * whichever it is, is left alone.
+	 */
+	public function test_a_site_with_no_stored_provider_keeps_math(): void {
+		$this->given_settings( array() );
+
+		$document = Plugin::instance()->settings()->all();
+
+		$this->assertSame( 'altcha', $document['challenge']['provider'], 'The default provider is not ALTCHA.' );
+
+		foreach ( array(
+			'no provider stored' => array( null, 'math' ),
+			'altcha stored'      => array( 'altcha', 'altcha' ),
+			'turnstile stored'   => array( 'turnstile', 'turnstile' ),
+		) as $label => list( $stored, $expected ) ) {
+			$raw = $document;
+
+			unset( $raw['challenge']['provider'] );
+
+			if ( null !== $stored ) {
+				$raw['challenge']['provider'] = $stored;
+			}
+
+			update_option( Schema::OPTION, $raw, false );
+			update_option( Schema::VERSION_OPTION, 13, false );
+			Plugin::instance()->settings()->flush();
+
+			Upgrader::maybe_upgrade();
+			Plugin::instance()->settings()->flush();
+
+			$this->assertNull( Upgrader::failure(), $label );
+			$this->assertSame( $expected, ( (array) get_option( Schema::OPTION ) )['challenge']['provider'] ?? null, $label );
+		}
+	}
 }

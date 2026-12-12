@@ -1001,8 +1001,9 @@ final class Commands {
 	 *
 	 * The firewall creates a table the first time it writes to it and never
 	 * alters it after, so an index a later release adds reaches only new
-	 * sites. Library 2.37.0 indexes the log table by rule; a log table written
-	 * before it has neither index until this runs. The firewall's own log says
+	 * sites. Library 2.37.0 indexes the log table by rule, and 2.39.0 adds its
+	 * `outcome` column; a log table written before them lacks both until this
+	 * runs. Site Health reports anything missing. The firewall's own log says
 	 * "Database table is behind the schema this release declares" when one is
 	 * missing.
 	 *

@@ -541,6 +541,82 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 	}
 
 	/**
+	 * Block mode: `challenge.cookie_path` scopes the pass and its marker (library 2.40.0).
+	 *
+	 * On Pantheon the pass is a STYXKEY_ cookie the CDN keys its cache on, so
+	 * one sent with every page splits the cache per visitor
+	 * (kanopi/firewall#514). In `block` mode the library sets the pass, and
+	 * Decision_Dispatcher sets the marker from the path in the runtime sidecar.
+	 */
+	public function test_block_mode_scopes_the_pass_and_its_marker(): void {
+		$document = self::custom_cookie();
+
+		$document['challenge']['cookie_path'] = '/bfw-early-match/';
+
+		$this->given_rule( 'challenge', 'block', array(), $document );
+
+		$page   = $this->request( '/bfw-early-match' );
+		$solved = $this->post( '/basic-firewall/challenge', self::solution( $page['body'] ) );
+
+		$this->assertNotSame( '', $solved['cookies'][ self::CUSTOM_COOKIE ] ?? '', 'Solving set no pass. Cookies set: ' . implode( ', ', array_keys( $solved['cookies'] ) ) );
+		$this->assertSame( '/bfw-early-match', $solved['paths'][ self::CUSTOM_COOKIE ] ?? null, 'The library set the pass under the wrong path.' );
+		$this->assertSame( '/bfw-early-match', $solved['paths'][ self::CUSTOM_COOKIE . '_solved' ] ?? null, 'The solved marker was not set beside the pass.' );
+	}
+
+	/**
+	 * Exception mode: the runner scopes both cookies to the library's path (library 2.40.0).
+	 *
+	 * The runner sets both from `ChallengeSolvedException::getCookiePath()`:
+	 * the configured path, or `/` for a page outside it, so the visitor is not
+	 * challenged again when they arrive. Posted in-process, as the test above
+	 * for the cookie name is, because the runner is what answers it.
+	 *
+	 * @dataProvider exception_cookie_path_cases
+	 *
+	 * @param string $stored   The stored `challenge.cookie_path`.
+	 * @param string $expected The path both cookies should carry.
+	 */
+	public function test_exception_mode_scopes_the_pass_and_its_marker( string $stored, string $expected ): void {
+		$document = self::custom_cookie();
+
+		$document['challenge']['cookie_path'] = $stored;
+
+		$this->given_rule( 'challenge', 'exception', array(), $document );
+
+		$firewall = Firewall::create( array( Plugin::instance()->paths()->compiled_file() ) );
+
+		try {
+			$firewall->evaluate( Request::create( '/bfw-early-match' ) );
+			$this->fail( 'The matching request was not challenged.' );
+		} catch ( ChallengeRequiredException $challenge ) {
+			$page = $challenge->renderInterstitial( Request::create( '/bfw-early-match' ) );
+		}
+
+		try {
+			$firewall->evaluate( Request::create( '/basic-firewall/challenge', 'POST', self::solution( $page ) ) );
+			$this->fail( 'The solution was not accepted.' );
+		} catch ( ChallengeSolvedException $solved ) {
+			$cookies = Outcome_Responder::solved_cookies( $solved->getToken(), Plugin::instance()->compiled()->pass_cookie(), false, $solved->getCookiePath() );
+		}
+
+		$this->assertSame( $expected, $cookies[0]['options']['path'], 'The pass would be set under the wrong path.' );
+		$this->assertSame( $expected, $cookies[1]['options']['path'], 'The solved marker would not be set beside the pass.' );
+	}
+
+	/**
+	 * Stored paths, and the path the exception-mode cookies should carry.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function exception_cookie_path_cases(): array {
+		return array(
+			'covering the page' => array( '/bfw-early-match', '/bfw-early-match' ),
+			'page outside it'   => array( '/elsewhere', '/' ),
+			'the whole site'    => array( '/', '/' ),
+		);
+	}
+
+	/**
 	 * A challenge section whose pass cookie is set to CUSTOM_COOKIE, as the
 	 * Challenge screen's field would store it.
 	 *
@@ -559,9 +635,8 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 	/**
 	 * The fields that answer a rendered arithmetic interstitial correctly.
 	 *
-	 * The math provider signs `answer|expiry` into a hidden field, so the
-	 * expected answer is readable from the page -- the signature, not secrecy,
-	 * is what stops it being altered.
+	 * Since kanopi/firewall 2.39.0 the hidden state carries only an HMAC of
+	 * the answer, so it is worked out from the question, as a visitor would.
 	 *
 	 * @param string $page The interstitial.
 	 *
@@ -576,7 +651,8 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 			$fields[ html_entity_decode( $match[1] ) ] = html_entity_decode( $match[2] );
 		}
 
-		$fields['challenge_answer'] = strtok( $fields['challenge_state'] ?? '', '|' );
+		// The question is in the page; the answer is not (kanopi/firewall 2.39.0, #487).
+		$fields['challenge_answer'] = preg_match( '/What is (\d+) \+ (\d+)\?/', $page, $sum ) ? (string) ( (int) $sum[1] + (int) $sum[2] ) : '';
 
 		return $fields;
 	}
@@ -587,7 +663,7 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 	 * @param string                $path   Path to post to.
 	 * @param array<string, string> $fields Form fields.
 	 *
-	 * @return array{status: int, cookies: array<string, string>}
+	 * @return array{status: int, cookies: array<string, string>, paths: array<string, string>}
 	 */
 	private function post( string $path, array $fields ): array {
 		$response = wp_remote_post(
@@ -604,14 +680,17 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 		}
 
 		$cookies = array();
+		$paths   = array();
 
 		foreach ( wp_remote_retrieve_cookies( $response ) as $cookie ) {
 			$cookies[ $cookie->name ] = $cookie->value;
+			$paths[ $cookie->name ]   = (string) $cookie->path;
 		}
 
 		return array(
 			'status'  => (int) wp_remote_retrieve_response_code( $response ),
 			'cookies' => $cookies,
+			'paths'   => $paths,
 		);
 	}
 

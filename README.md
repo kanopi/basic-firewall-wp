@@ -973,6 +973,14 @@ wants, in its own language and colours:
 | Challenge | Challenge screen, *Challenge page* | Tab title, heading, intro line, button label, error message, notices, and its own language, CSS and stylesheet |
 | Block | General screen, *Block and lockdown pages* | Off or on, tab title, heading. Its text is the banning message, a paragraph per line |
 | Lockdown | General screen, *Block and lockdown pages* | Off or on, tab title, heading, message |
+
+The arithmetic challenge asks one sum per page. From `kanopi/firewall` 2.40.0
+each question can be solved once and takes three answers, then the visitor is
+given a new one. **Answers per question** on the Challenge screen sets the
+limit, from 1 to 20
+([kanopi/firewall#511](https://github.com/kanopi/firewall/issues/511)). Before,
+one question took any number of answers, so a script could try every possible
+sum.
 | All three | General screen, *Page appearance* | Language tag, extra CSS, a stylesheet |
 
 The challenge page's own CSS is added after *Page appearance*'s, so a site's
@@ -1020,6 +1028,40 @@ A whole HTML template of your own (`block_page.template`) and a page per rule
 Advanced YAML can set them; see the library's
 [Block and lockdown pages](https://github.com/kanopi/firewall/blob/2.x/docs/configuration/global.md#block-and-lockdown-pages).
 
+### Challenge providers
+
+The Challenge screen's **Provider** is the challenge a rule set to `challenge`
+serves, unless the rule names its own.
+
+| Provider | What the visitor does | Runs |
+|---|---|---|
+| **ALTCHA** (the default) | Nothing to solve: the browser does a small proof of work, 50–150 ms on a typical device. Needs JavaScript. Each solution works once. | On this site. The widget is the plugin's own copy (below). |
+| **Arithmetic** | Adds two numbers. No JavaScript. | On this site. |
+| **Turnstile** | Usually nothing. | Verified by Cloudflare: an account, keys, and an outbound request while the visitor waits. |
+| **reCAPTCHA** | The checkbox (v2), or nothing (v3). | Verified by Google, likewise. |
+
+**ALTCHA is the default from schema 14** (#80). Arithmetic used to be. Since
+kanopi/firewall 2.39.0 its answer is no longer in the page
+([kanopi/firewall#487](https://github.com/kanopi/firewall/issues/487)), but the
+question is, so a script that reads the page and adds two numbers passes, and
+the library's linter warns on every rule it answers. It keeps out clients that
+don't try, and nothing more. A site already using arithmetic keeps it on
+upgrade (upgrade routine 14 pins it if the stored settings name no provider),
+and can switch on the Challenge screen.
+
+**ALTCHA's widget is bundled.** Left to itself, the library loads the widget
+from jsDelivr, which would put a third-party script, and a request carrying
+each challenged visitor's address, on every challenge page. The plugin ships
+`dist/altcha.js` from the `altcha` npm package at the version the library pins
+(`assets/vendor/altcha/`, MIT licence) and compiles a root-relative
+`widget_src` pointing at it, with its Subresource Integrity digest worked out
+from the file, whenever the Challenge screen's **Widget script URL** is empty.
+Enter a URL there to serve the widget from somewhere else; the digest field
+then applies to that URL only. `AltchaWidgetTest` fails when a library upgrade
+pins a different widget version, so the copy is replaced in the same pull
+request. A remote provider saved without its keys (possible through import or
+WP-CLI) now falls back to ALTCHA, not arithmetic.
+
 ### The pass cookie's name
 
 A solved challenge is remembered in a cookie, `bfw_pass` by default. Its name
@@ -1043,6 +1085,32 @@ kanopi/firewall 2.35.0), so it appears on the library's page, above the form,
 in both modes. The wp-config.php path reads the pass cookie's name from the
 runtime sidecar beside the compiled file, which is written whenever the name
 is not the default.
+
+**On Pantheon** the Global CDN strips every cookie whose name does not start
+with `STYXKEY_`, so the plain default would never come back (#78). When
+`PANTHEON_ENVIRONMENT` is set, the default is therefore `STYXKEY_bfw_pass` (and
+its marker `STYXKEY_bfw_pass_solved`): with no name chosen, or the stored
+default `bfw_pass`, that is what is compiled, issued and shown in the field. A
+name you chose yourself is left alone, but saving one without the prefix shows
+a warning, and Site Health's **Basic Firewall challenge pass cookie** check is
+critical while a challenge is in use with a cookie Pantheon will strip. It reads
+the compiled file, so a name set in the Advanced YAML is checked too. The first
+compile after upgrading renames the default on Pantheon. No pass is lost,
+because none could have come back. Off Pantheon, nothing changes.
+
+The prefix that lets the pass through also splits the cache. Pantheon keys its
+cache on each `STYXKEY_` cookie's value, and a pass is different for every
+visitor, so with the cookie sent to the whole site a visitor who has passed a
+challenge misses the cache on every page until the pass expires
+([kanopi/firewall#514](https://github.com/kanopi/firewall/issues/514)). From
+`kanopi/firewall` 2.40.0, **Pass token cookie path** on the Challenge screen
+(`challenge.cookie_path`) scopes the pass, and its marker, to where your
+challenge rules are, such as `/search`. Pages outside it stay cached. It must
+cover every challenged page. A pass earned on a page outside it is set for the
+whole site instead, with a warning in the log, so nobody is challenged in a
+loop. On Pantheon, the pass cookie check in Site Health recommends a path while
+it is `/`. The default stays `/`, the behaviour before 2.40.0. A shorter pass
+lifetime is the other way to narrow the window.
 
 The library's `challenge.notice`, a fixed line shown on every challenge page
 ("Having trouble? Email help@example.com."), has no field on the Challenge
@@ -1888,11 +1956,33 @@ turns up, so a document that skipped the upgrade still loads.
 ## Presets
 
 A preset is a rule set the firewall library ships — AI crawlers, malicious URLs,
-honeypot paths, rate limiting, the Pantheon storage and logging conventions.
+honeypot paths, rate limiting, headless browsers, the Pantheon storage convention.
 Tick one on the Presets screen and it is included **by reference**, not copied,
 so it updates when the library does. `wp basic-firewall sources` lists what is
 available, and the Compiled screen is the only place that shows what a preset
 actually contributed.
+
+The reference is `{presets_dir}/<name>.yml`, the library's own token for its
+presets directory, not an absolute path. The compiled file lives in the uploads
+directory, which gets copied between environments (pull a live site's files into
+a local one and its compiled file comes along), and an absolute path names the
+other environment's plugin directory. From kanopi/firewall 2.39.0 an include
+that names a missing file stops the firewall starting while **Report a
+configuration that fails to load** is on
+([kanopi/firewall#516](https://github.com/kanopi/firewall/issues/516)), so:
+
+- an enabled preset that no longer exists is left out, and reported as a compile
+  problem;
+- Site Health's **Basic Firewall compiled configuration** check is critical if
+  the compiled file includes anything that isn't there, such as a file compiled
+  before this release and copied from another environment. **Rebuild the
+  firewall** fixes it.
+
+From `kanopi/firewall` 2.40.0 every rule in a shipped preset is named after its
+file (`ai-crawlers`, `malicious-requests`, …), so the **Log** screen's *Rule*
+column and filter say which preset matched instead of `Url`. Rows written
+before keep the old value. Avoid giving a rule of your own a preset's name: the
+library warns about duplicate names.
 
 The Compiled screen shows every credential in the file as `[redacted]` —
 passwords, secret keys, tokens, API keys, a list's headers and the credential in
@@ -1910,7 +2000,27 @@ and breaks the block editor.
 It is therefore not offered: the Presets screen lists it under *Not available on
 this site* with that reason, and the compiler refuses it with the same reason
 recorded as a problem if it arrives some other way — an imported document, or a
-hand-edited option. Every other preset is unaffected.
+hand-edited option.
+
+### Retired and challenge-only presets are withheld
+
+Two more presets the library ships are withheld the same way, listed under
+*Not available on this site* with the reason and refused by the compiler:
+
+- **A retired preset**: any whose file says `retired:` at the top, as
+  `logging-pantheon.yml` does from kanopi/firewall 2.39.0
+  ([kanopi/firewall#500](https://github.com/kanopi/firewall/issues/500)). It
+  configures nothing, and the library would record a warning each time it
+  loaded. The reason shows the library's own note on what to use instead. A site
+  that already had it enabled compiles without it, and it is dropped from the
+  saved list the next time the Presets screen is saved.
+- **A preset that only sets challenge settings**, such as
+  `challenge-pantheon.yml`. The Challenge screen owns the provider and the pass
+  cookie name. An included file overrides the file that includes it, so the
+  preset would replace the screen's values while the screen kept showing its
+  own.
+
+Every other preset is unaffected.
 
 ### Contributing a preset
 
@@ -2214,8 +2324,18 @@ can reach. WordPress has no "clear all caches" moment to hook, and
 ## Logging
 
 The firewall logs through Monolog, not through WordPress, because it runs before
-WordPress's logger exists. Blocks — and, in log-only mode, would-be blocks — are
-recorded at `warning`.
+WordPress's logger exists. Blocks and served challenges — and, in log-only mode,
+would-be blocks and would-be challenges — are recorded at `warning`.
+
+Served challenges moved up from `notice` in kanopi/firewall 2.39.0
+([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)), so the
+Log screen can count a challenge rule's work as it counts a block rule's. Every
+handler at `warning`, the default, now gets a line or a row for every challenge
+page served. On a site that challenges search or crawlers that can be most of
+what it logs. Expect a bigger file or table, and if the PHP error log
+(`error_log` handler) or an alerting handler from the Advanced YAML (Slack,
+email) sits at `warning`, consider moving it to `error`. Each line carries an
+`outcome` (`challenged`, `blocked`, `would_block`, …) that tells them apart.
 
 There is no "send events to WordPress" option: WordPress has no log to send them
 to. Every decision is announced as an action instead — see
@@ -2238,6 +2358,17 @@ blocked the most clients this week, whether a rule has matched anything at all
 since it was added, what the firewall did to an address before its owner
 complained.
 
+The **Log** screen shows each verdict's **Outcome** (`blocked`, `challenged`,
+`would block`, `observed`, …) and filters on it. The values are the library's
+own, from kanopi/firewall 2.39.0
+([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)), so it
+can tell a block from a challenge, and either from what log mode only would
+have done. The outcome comes from the table's `outcome` column, or, for a row
+written while the table lacked it, from `context`, where the library puts it
+instead. Rows from before 2.39.0 carry none and show a dash. The *Observed
+only* / *Enforced only* filter still works from the message, so it covers
+those rows too.
+
 ### Keeping the table small
 
 **Keep history for** sets how many days of rows a database handler keeps. Old
@@ -2252,27 +2383,36 @@ The defaults keep up with about 100 records per write. Past that, the PHP error
 log says `Firewall log retention is behind`. Raise the batch settings, or
 switch retention on at a quiet moment so the first catch-up isn't a visitor's.
 
-### Indexes a newer release adds
+### Columns and indexes a newer release adds
 
 The library creates a table the first time it writes to it and never alters it
-after, so an index a later release adds reaches only new sites. 2.37.0 indexes
-the log table by rule, once rule-first and once time-first, so "what has this
-rule done" and "which rules did the most this week" are both answered from an
-index. A table written before it has neither, and the firewall's log says
+after, so a column or index a later release adds reaches only new sites.
+
+- **2.37.0** indexes the log table by rule, once rule-first and once time-first,
+  so "what has this rule done" and "which rules did the most this week" are both
+  answered from an index.
+- **2.39.0** adds an `outcome` column (`blocked`, `challenged`, `would_block`, …)
+  and an index on it
+  ([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)). Until
+  the column is added, every request that logs a verdict makes one failed insert,
+  retried without the column, with the outcome written into `context`, and a
+  warning goes to the PHP error log.
+
+A table written before these lacks them, and the firewall's log says
 `Database table is behind the schema this release declares` until they are
-added:
+added. Site Health's **Basic Firewall database tables** check lists anything
+missing, and the Logging screen says so above its button:
 
 ```bash
 wp basic-firewall migrate --dry-run   # what is missing, and the SQL
 wp basic-firewall migrate             # add it
 ```
 
-**Add missing table indexes** on the Logging screen does the same from the
-admin. Either one covers every table the firewall writes to (the block list,
-rate-limit counters and each database log handler), only ever adds, and is safe
-to run twice. Building an index locks the table while it is built, which is why
-neither the library nor this plugin does it on its own during a visitor's
-request.
+**Bring tables up to date** on the Logging screen does the same from the admin.
+Either one covers every table the firewall writes to (the block list, rate-limit
+counters and each database log handler), only ever adds, and is safe to run
+twice. Altering a table locks it while the change is made, which is why neither
+the library nor this plugin does it on its own during a visitor's request.
 
 ### What is kept out of the log
 

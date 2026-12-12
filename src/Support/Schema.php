@@ -53,7 +53,7 @@ final class Schema {
 	/**
 	 * Current schema version. Bumped whenever an upgrade routine is added.
 	 */
-	public const VERSION = 13;
+	public const VERSION = 14;
 
 	/**
 	 * Doctrine driver names a connection given as parameters may use.
@@ -749,7 +749,16 @@ final class Schema {
 				'provider'         => array(
 					'type'    => 'string',
 					'label'   => 'Challenge provider',
-					'default' => 'math',
+
+					/*
+					 * ALTCHA since schema 14 (#80). The arithmetic question is in
+					 * the page, so a script that reads it passes, and from
+					 * kanopi/firewall 2.39.0 the linter warns on every rule it
+					 * answers. ALTCHA runs on this site too, with the widget this
+					 * plugin ships. Upgrade routine 14 keeps `math` on sites that
+					 * were already using it.
+					 */
+					'default' => 'altcha',
 					'choices' => array( 'math', 'altcha', 'turnstile', 'recaptcha' ),
 				),
 				'secret'           => array(
@@ -774,6 +783,11 @@ final class Schema {
 					'type'    => 'string',
 					'label'   => 'Pass token cookie name',
 					'default' => 'bfw_pass',
+				),
+				'cookie_path'      => array(
+					'type'    => 'string',
+					'label'   => 'Path the pass token cookie is sent under',
+					'default' => '/',
 				),
 				'header_name'      => array(
 					'type'    => 'string',
@@ -862,6 +876,24 @@ final class Schema {
 					 * Turnstile widget.
 					 */
 					'children' => array(
+						'math'      => array(
+							'type'     => 'map',
+							'children' => array(
+
+								/*
+								 * Library 2.40.0 (kanopi/firewall#511): before, one
+								 * question took any number of answers, so a script
+								 * could post all 17 possible sums against it.
+								 */
+								'max_attempts' => array(
+									'type'    => 'int',
+									'label'   => 'Answers one question accepts',
+									'default' => Library_Map::MATH_ATTEMPTS_DEFAULT,
+									'min'     => 1,
+									'max'     => Library_Map::MATH_ATTEMPTS_MAX,
+								),
+							),
+						),
 						'altcha'    => array(
 							'type'     => 'map',
 							'children' => array(

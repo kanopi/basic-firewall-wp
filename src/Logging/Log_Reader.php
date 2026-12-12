@@ -11,6 +11,7 @@ namespace Kanopi\BasicFirewall\Logging;
 
 use Kanopi\BasicFirewall\Database_Credentials;
 use Kanopi\BasicFirewall\Plugin;
+use Kanopi\Firewall\Logging\Outcome;
 
 /**
  * The log report's data source.
@@ -49,6 +50,13 @@ final class Log_Reader {
 	 * ObserveModeTest would both notice.
 	 */
 	public const OBSERVED_MESSAGE = 'matched in observe mode';
+
+	/**
+	 * Whether the log table has its `outcome` column, by table, for this request.
+	 *
+	 * @var array<string, bool>
+	 */
+	private array $outcome_column = array();
 
 	/**
 	 * The configured log table, or null when no database handler is enabled.
@@ -157,6 +165,14 @@ final class Log_Reader {
 				'user_agent' => (string) ( $row['user_agent'] ?? '' ),
 				'request_id' => (string) ( $row['request_id'] ?? '' ),
 				'message'    => (string) ( $row['message'] ?? '' ),
+
+				/*
+				 * The column from kanopi/firewall 2.39.0 (#490), or the context
+				 * for a row written while the table lacked it: the library
+				 * folds the outcome in there instead. Empty for a row that is
+				 * not a verdict, or one written before 2.39.0.
+				 */
+				'outcome'    => (string) ( $row['outcome'] ?? ( is_string( $context['outcome'] ?? null ) ? $context['outcome'] : '' ) ),
 				'context'    => $context,
 			);
 		}
@@ -184,6 +200,52 @@ final class Log_Reader {
 	 */
 	public function levels(): array {
 		return $this->distinct( 'level' );
+	}
+
+	/**
+	 * The outcomes a verdict can carry, for the filter.
+	 *
+	 * The library's own vocabulary (`Kanopi\Firewall\Logging\Outcome`, 2.39.0)
+	 * rather than a copy of it, so a value it adds is offered and one it drops
+	 * is not. Every value rather than only those in the log, because finding
+	 * those would mean reading every row's context for the ones written before
+	 * the column existed.
+	 *
+	 * @return list<string>
+	 */
+	public function outcomes(): array {
+		if ( ! class_exists( Outcome::class ) ) {
+			return array();
+		}
+
+		return array_map( static fn ( Outcome $outcome ): string => $outcome->value, Outcome::cases() );
+	}
+
+	/**
+	 * Whether the log table has the `outcome` column.
+	 *
+	 * A table written before kanopi/firewall 2.39.0 lacks it until it is
+	 * migrated (#75), and naming a missing column in a query is an error.
+	 */
+	public function has_outcome_column(): bool {
+		global $wpdb;
+
+		$table = $this->table();
+
+		if ( null === $table ) {
+			return false;
+		}
+
+		if ( ! isset( $this->outcome_column[ $table ] ) ) {
+			$safe = $this->quoted_table( $table );
+
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$found = $wpdb->get_var( "SHOW COLUMNS FROM {$safe} LIKE 'outcome'" );
+
+			$this->outcome_column[ $table ] = is_string( $found ) && '' !== $found;
+		}
+
+		return $this->outcome_column[ $table ];
 	}
 
 	/**
@@ -218,8 +280,8 @@ final class Log_Reader {
 	 * is parameterised. The table name is the only thing here that cannot be,
 	 * and it is quoted rather than trusted -- see quoted_table().
 	 *
-	 * @param array<string, mixed> $filters Rule, level, since, and enforcement
-	 *                                      as OBSERVED or ENFORCED.
+	 * @param array<string, mixed> $filters Rule, level, since, outcome, and
+	 *                                      enforcement as OBSERVED or ENFORCED.
 	 *
 	 * @return array{0: string, 1: list<mixed>}
 	 */
@@ -248,6 +310,28 @@ final class Log_Reader {
 		if ( $since > 0 ) {
 			$clauses[]    = 'logged_at >= %d';
 			$parameters[] = $since;
+		}
+
+		/*
+		 * An outcome is in its column, or, for a row written while the table
+		 * lacked the column, in the context, where the library folds it
+		 * (kanopi/firewall#490). The context is JSON written without spaces,
+		 * so the pair is matched as text. That is unindexed, but it only
+		 * reaches rows whose column is empty.
+		 */
+		$outcome = trim( (string) ( $filters['outcome'] ?? '' ) );
+
+		if ( '' !== $outcome ) {
+			$folded = '%' . $wpdb->esc_like( '"outcome":"' . $outcome . '"' ) . '%';
+
+			if ( $this->has_outcome_column() ) {
+				$clauses[]    = '( outcome = %s OR ( outcome IS NULL AND context LIKE %s ) )';
+				$parameters[] = $outcome;
+				$parameters[] = $folded;
+			} else {
+				$clauses[]    = 'context LIKE %s';
+				$parameters[] = $folded;
+			}
 		}
 
 		/*
