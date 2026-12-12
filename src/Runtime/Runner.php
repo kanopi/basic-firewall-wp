@@ -782,10 +782,61 @@ final class Runner {
 			}
 		}
 
+		if ( $apply ) {
+			// Whatever was pending before has just been applied, or has a fresh reason it was not.
+			delete_transient( self::SCHEMA_TRANSIENT );
+		}
+
 		return array(
 			'changes'  => $changes,
 			'failures' => $failures,
 		);
+	}
+
+	/**
+	 * Where pending_schema_changes() keeps its answer between admin requests.
+	 */
+	public const SCHEMA_TRANSIENT = 'basic_firewall_schema_pending';
+
+	/**
+	 * What migrate_tables() would change, remembered for a while.
+	 *
+	 * Site Health asks this, and Site Health also runs behind the admin
+	 * notice on every admin screen. Asking every time would mean loading the
+	 * configuration, connecting and reading every table's schema on each
+	 * admin page load. So the answer is kept until the compiled file or the
+	 * library changes, a migration runs, or twelve hours pass, whichever is
+	 * first.
+	 *
+	 * Library 2.39.0 is why this exists: it adds an `outcome` column to the log
+	 * table (kanopi/firewall#490), and until the column is added every request
+	 * that logs a verdict pays a failed insert. Nobody notices that unless
+	 * something tells them.
+	 *
+	 * @return array{changes: list<array<string, mixed>>, failures: list<array{label: string, error: string}>}|null
+	 *         As migrate_tables( false ).
+	 */
+	public function pending_schema_changes(): ?array {
+		$compiled = Plugin::instance()->paths()->compiled_file();
+		$key      = md5( (string) ( is_readable( $compiled ) ? filemtime( $compiled ) : 0 ) . '|' . (string) Library_Loader::version() );
+		$cached   = get_transient( self::SCHEMA_TRANSIENT );
+
+		if ( is_array( $cached ) && ( $cached['key'] ?? null ) === $key && array_key_exists( 'report', $cached ) ) {
+			return $cached['report'];
+		}
+
+		$report = $this->migrate_tables( false );
+
+		set_transient(
+			self::SCHEMA_TRANSIENT,
+			array(
+				'key'    => $key,
+				'report' => $report,
+			),
+			12 * HOUR_IN_SECONDS
+		);
+
+		return $report;
 	}
 
 	/**

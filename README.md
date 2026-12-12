@@ -2266,27 +2266,36 @@ The defaults keep up with about 100 records per write. Past that, the PHP error
 log says `Firewall log retention is behind`. Raise the batch settings, or
 switch retention on at a quiet moment so the first catch-up isn't a visitor's.
 
-### Indexes a newer release adds
+### Columns and indexes a newer release adds
 
 The library creates a table the first time it writes to it and never alters it
-after, so an index a later release adds reaches only new sites. 2.37.0 indexes
-the log table by rule, once rule-first and once time-first, so "what has this
-rule done" and "which rules did the most this week" are both answered from an
-index. A table written before it has neither, and the firewall's log says
+after, so a column or index a later release adds reaches only new sites.
+
+- **2.37.0** indexes the log table by rule, once rule-first and once time-first,
+  so "what has this rule done" and "which rules did the most this week" are both
+  answered from an index.
+- **2.39.0** adds an `outcome` column (`blocked`, `challenged`, `would_block`, …)
+  and an index on it
+  ([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)). Until
+  the column is added, every request that logs a verdict makes one failed insert,
+  retried without the column, with the outcome written into `context`, and a
+  warning goes to the PHP error log.
+
+A table written before these lacks them, and the firewall's log says
 `Database table is behind the schema this release declares` until they are
-added:
+added. Site Health's **Basic Firewall database tables** check lists anything
+missing, and the Logging screen says so above its button:
 
 ```bash
 wp basic-firewall migrate --dry-run   # what is missing, and the SQL
 wp basic-firewall migrate             # add it
 ```
 
-**Add missing table indexes** on the Logging screen does the same from the
-admin. Either one covers every table the firewall writes to (the block list,
-rate-limit counters and each database log handler), only ever adds, and is safe
-to run twice. Building an index locks the table while it is built, which is why
-neither the library nor this plugin does it on its own during a visitor's
-request.
+**Bring tables up to date** on the Logging screen does the same from the admin.
+Either one covers every table the firewall writes to (the block list, rate-limit
+counters and each database log handler), only ever adds, and is safe to run
+twice. Altering a table locks it while the change is made, which is why neither
+the library nor this plugin does it on its own during a visitor's request.
 
 ### What is kept out of the log
 
