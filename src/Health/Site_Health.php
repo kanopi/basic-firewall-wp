@@ -104,6 +104,7 @@ final class Site_Health {
 			'redis_secret' => __( 'Basic Firewall Redis password', 'basic-firewall' ),
 			'cache'        => __( 'Basic Firewall cache', 'basic-firewall' ),
 			'logging'      => __( 'Basic Firewall logging', 'basic-firewall' ),
+			'tables'       => __( 'Basic Firewall database tables', 'basic-firewall' ),
 			'records'      => __( 'Basic Firewall block records', 'basic-firewall' ),
 			'upgrade'      => __( 'Basic Firewall upgrades', 'basic-firewall' ),
 		);
@@ -151,6 +152,7 @@ final class Site_Health {
 			'redis_secret' => self::check_redis_secret(),
 			'cache'       => self::check_cache(),
 			'logging'     => self::check_logging(),
+			'tables'      => self::check_tables(),
 			'records'     => self::check_records(),
 			'upgrade'     => self::check_upgrade(),
 			default       => self::ok( __( 'Unknown test', 'basic-firewall' ), '' ),
@@ -2439,6 +2441,89 @@ final class Site_Health {
 					$path
 				)
 			)
+		);
+	}
+
+	/**
+	 * Are the firewall's tables missing a column or index this library declares?
+	 *
+	 * The library creates a table on first write and never alters it after.
+	 * A column or index a release adds therefore reaches an existing site only
+	 * when somebody migrates, and the library's own advice, `bin/firewall-migrate`,
+	 * is a command a plugin user does not have. Library 2.39.0 makes this matter:
+	 * until the log table has its `outcome` column, every request that logs a
+	 * verdict pays a failed insert and writes a warning (kanopi/firewall#490).
+	 *
+	 * Recommended rather than critical: the firewall still enforces and still
+	 * logs, only slower and noisier. Read through Runner::pending_schema_changes(),
+	 * which keeps the answer for a while, because this check also runs behind
+	 * the admin notice on every admin screen.
+	 *
+	 * @return array{status: string, label: string, description: string, actions: string}
+	 */
+	private static function check_tables(): array {
+		$report = Plugin::instance()->runner()->pending_schema_changes();
+
+		if ( null === $report ) {
+			return self::ok(
+				__( 'The firewall\'s tables were not checked', 'basic-firewall' ),
+				esc_html__( 'The firewall configuration could not be loaded, so there was nothing to compare the tables with. The library and compiled configuration checks say why.', 'basic-firewall' )
+			);
+		}
+
+		$action = sprintf(
+			'<p><a href="%s" class="button button-primary">%s</a></p>',
+			esc_url( Admin::url( 'basic-firewall-logging' ) ),
+			esc_html__( 'Open the Logging screen', 'basic-firewall' )
+		);
+
+		if ( array() !== $report['changes'] ) {
+			$items   = array();
+			$outcome = false;
+
+			foreach ( $report['changes'] as $change ) {
+				$items[] = sprintf( '%s %s on %s', (string) $change['kind'], (string) $change['name'], (string) $change['table'] );
+				$outcome = $outcome || ( 'column' === ( $change['kind'] ?? '' ) && 'outcome' === ( $change['name'] ?? '' ) );
+			}
+
+			$description = '<p>' . esc_html__( 'A newer firewall library declares columns or indexes these tables do not have yet. The firewall creates its tables once and never changes them on its own, because altering a table locks it, so they are added only when you say so.', 'basic-firewall' ) . '</p>';
+
+			if ( $outcome ) {
+				$description .= '<p>' . esc_html__( 'The log table has no outcome column. Until it is added, every request that logs a verdict makes one failed database insert, writes the outcome somewhere less useful, and adds a warning to the PHP error log.', 'basic-firewall' ) . '</p>';
+			}
+
+			$description .= '<ul style="list-style:disc;margin-left:2em"><li>' . implode( '</li><li>', array_map( 'esc_html', $items ) ) . '</li></ul>';
+			$description .= '<p>' . wp_kses_post( __( 'Use <strong>Bring tables up to date</strong> on the Logging screen, or run <code>wp basic-firewall migrate</code>. A large log table is locked while an index is built, so choose a quiet moment; <code>wp basic-firewall migrate --dry-run</code> shows the statements first.', 'basic-firewall' ) ) . '</p>';
+
+			return self::recommended(
+				sprintf(
+					/* translators: %d: number of missing columns and indexes. */
+					_n(
+						'A firewall table is missing %d column or index',
+						'Firewall tables are missing %d columns or indexes',
+						count( $items ),
+						'basic-firewall'
+					),
+					count( $items )
+				),
+				$description,
+				$action
+			);
+		}
+
+		if ( array() !== $report['failures'] ) {
+			return self::recommended(
+				__( 'Some firewall tables could not be checked', 'basic-firewall' ),
+				'<ul style="list-style:disc;margin-left:2em"><li>' . implode(
+					'</li><li>',
+					array_map( static fn ( array $failure ): string => esc_html( $failure['label'] . ': ' . $failure['error'] ), $report['failures'] )
+				) . '</li></ul>'
+			);
+		}
+
+		return self::ok(
+			__( 'The firewall\'s tables are up to date', 'basic-firewall' ),
+			esc_html__( 'Every table the firewall writes to has the columns and indexes this release declares.', 'basic-firewall' )
 		);
 	}
 

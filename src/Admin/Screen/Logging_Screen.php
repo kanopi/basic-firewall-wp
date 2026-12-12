@@ -300,9 +300,9 @@ final class Logging_Screen extends Screen {
 	/**
 	 * Add the columns and indexes the firewall's tables are missing, then return.
 	 *
-	 * Library 2.37.0 indexes the log table by rule, and a table written before
-	 * it has neither index: the library adds them only when somebody says so,
-	 * because building an index locks the table. Somebody pressing this button
+	 * Library 2.37.0 indexes the log table by rule and 2.39.0 adds its `outcome`
+	 * column, and a table written before them has neither: the library adds
+	 * them only when somebody says so, because altering a table locks it. Somebody pressing this button
 	 * is somebody saying so. Unsaved changes on the form are not applied first;
 	 * this migrates the tables the settings in force write to.
 	 */
@@ -428,10 +428,32 @@ final class Logging_Screen extends Screen {
 		 * to send them to, and nothing ever did; the actions are what a site
 		 * wanting firewall events inside WordPress actually has.
 		 */
+		$pending = $this->plugin()->runner()->pending_schema_changes();
+		$missing = null === $pending ? 0 : count( $pending['changes'] );
+
+		if ( $missing > 0 ) {
+			printf(
+				'<div class="bfw-warning"><p>%s</p></div>',
+				esc_html(
+					sprintf(
+						/* translators: %d: number of missing columns and indexes. */
+						_n(
+							'A firewall table is missing %d column or index. Until it is added the firewall still logs, but each logged request may cost a failed insert and a warning. Site Health lists what is missing.',
+							'Firewall tables are missing %d columns or indexes. Until they are added the firewall still logs, but each logged request may cost a failed insert and a warning. Site Health lists what is missing.',
+							$missing,
+							'basic-firewall'
+						),
+						$missing
+					)
+				)
+			);
+		}
+
 		printf(
-			'<p class="description" style="max-width:48rem">%s</p><p><button type="submit" name="logging_action" value="migrate_tables" class="button">%s</button></p>',
-			wp_kses_post( __( 'The firewall creates a database table the first time it writes to it and never alters it after, so a table from an earlier release can be missing an index a later one added — the log table\'s indexes by rule are new in this release. Adding one locks the table while it is built, so choose a quiet moment. <code>wp basic-firewall migrate --dry-run</code> shows what is missing first.', 'basic-firewall' ) ),
-			esc_html__( 'Add missing table indexes', 'basic-firewall' )
+			'<p class="description" style="max-width:48rem">%s</p><p><button type="submit" name="logging_action" value="migrate_tables" class="button%s">%s</button></p>',
+			wp_kses_post( __( 'The firewall creates a database table the first time it writes to it and never alters it after, so a table from an earlier release can be missing a column or index a later one added. The log table\'s <code>outcome</code> column is new in library 2.39.0. Adding an index locks the table while it is built, so choose a quiet moment. <code>wp basic-firewall migrate --dry-run</code> shows what is missing first.', 'basic-firewall' ) ),
+			$missing > 0 ? ' button-primary' : '',
+			esc_html__( 'Bring tables up to date', 'basic-firewall' )
 		);
 
 		printf(

@@ -29,8 +29,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **The log table gains an `outcome` column**
   ([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)). Until
   it is added, each request that logs a verdict makes one failed insert and
-  writes the outcome into `context` instead. Add it with **Add missing table indexes** on
-  the Logging screen, or `wp basic-firewall migrate` (#75 makes this visible).
+  writes the outcome into `context` instead. Site Health now says so (see
+  Added); add it with **Bring tables up to date** on the Logging screen, or
+  `wp basic-firewall migrate`.
 - **Served challenges are logged at `warning`**, as blocks are, so every
   handler at the default level now records them.
 - **Concurrent writers of one block or one spent challenge solution no longer
@@ -53,6 +54,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   runner sets the pass under the library's path in exception mode, and Site
   Health recommends a path on Pantheon while it is `/`. The default, `/`,
   changes nothing.
+- **The Logging screen's migrate button is now Bring tables up to date**, and
+  is the primary button while anything is missing (#75).
+
+### Added
+
+- **Site Health: Basic Firewall database tables.** Lists any column or index a
+  firewall table is missing, and says what a missing log `outcome` column costs
+  (#75). The answer is kept until the compiled file or the library changes, a
+  migration runs, or twelve hours pass, so the admin notice that runs Site
+  Health on every admin screen doesn't read every table's schema each time.
+  The Logging screen shows the same warning above its button.
 
 ### Fixed
 
@@ -63,6 +75,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Challenge screen shows the name in use and warns when a chosen name lacks the
   prefix, and a new Site Health check, **Basic Firewall challenge pass cookie**,
   is critical while a challenge is in use with a cookie Pantheon will strip.
+- **The retired `logging-pantheon` preset is no longer offered** (#76). Any
+  preset whose file says `retired:` is listed under *Not available on this
+  site* with the library's note, and left out of the compiled file if a site
+  already had it on, so the library's warning on every load stops.
+- **The `challenge-pantheon` preset is no longer offered** (#77). It sets only
+  the challenge provider and the pass cookie name, and an include overrides the
+  file that includes it, so it would have replaced the Challenge screen's
+  values without the screen showing it.
 
 ## [1.0.0-rc.9]
 
