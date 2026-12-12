@@ -862,6 +862,24 @@ final class Schema {
 					 * Turnstile widget.
 					 */
 					'children' => array(
+						'math'      => array(
+							'type'     => 'map',
+							'children' => array(
+
+								/*
+								 * Library 2.40.0 (kanopi/firewall#511): before, one
+								 * question took any number of answers, so a script
+								 * could post all 17 possible sums against it.
+								 */
+								'max_attempts' => array(
+									'type'    => 'int',
+									'label'   => 'Answers one question accepts',
+									'default' => Library_Map::MATH_ATTEMPTS_DEFAULT,
+									'min'     => 1,
+									'max'     => Library_Map::MATH_ATTEMPTS_MAX,
+								),
+							),
+						),
 						'altcha'    => array(
 							'type'     => 'map',
 							'children' => array(
