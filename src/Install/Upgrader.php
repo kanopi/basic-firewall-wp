@@ -428,6 +428,21 @@ final class Upgrader {
 
 				$settings->replace( $values );
 			},
+
+			/*
+			 * 15: move a site off the storage-pantheon preset (#86).
+			 *
+			 * The preset replaced the Storage screen's block list while every
+			 * screen kept describing the screen's. It is no longer offered, and
+			 * a site that had it on gets the screen's equivalent -- database
+			 * storage over WordPress's connection -- with the blocks in force
+			 * copied across, so nothing stops applying. See
+			 * Storage_Preset_Conversion. Idempotent: it does nothing once the
+			 * preset is off.
+			 */
+			15 => static function (): void {
+				Storage_Preset_Conversion::convert();
+			},
 		);
 	}
 

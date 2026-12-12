@@ -15,6 +15,7 @@ use Kanopi\BasicFirewall\Cache\Cache_Backend;
 use Kanopi\BasicFirewall\Cache\Cache_Clearer;
 use Kanopi\BasicFirewall\Cache\Cache_Warmer;
 use Kanopi\BasicFirewall\Database_Credentials;
+use Kanopi\BasicFirewall\Install\Storage_Preset_Conversion;
 use Kanopi\BasicFirewall\Library_Capabilities;
 use Kanopi\BasicFirewall\Plugin;
 use Kanopi\BasicFirewall\Redis_Password;
@@ -144,9 +145,47 @@ final class Storage_Screen extends Screen {
 	}
 
 	/**
+	 * Say that this site was moved off the storage-pantheon preset (#86).
+	 *
+	 * Shown while the preset's tables are still there, because dropping them
+	 * is the one thing left to do, and once they are gone there is nothing to
+	 * say.
+	 */
+	private function render_conversion_report(): void {
+		$report = Storage_Preset_Conversion::report();
+
+		if ( null === $report ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice notice-info inline"><p>%s</p><p>%s</p></div>',
+			esc_html(
+				sprintf(
+					/* translators: 1: number of blocks, 2: number of offense records. */
+					__( 'This site used the storage-pantheon preset, which replaced this screen\'s block list without this screen showing it. It now uses database storage with WordPress\'s connection, set below, which on Pantheon is the same database. %1$d blocks still in force and %2$d offense records were copied across, so nothing stopped applying.', 'basic-firewall' ),
+					$report['blocks'],
+					$report['offenses']
+				)
+			),
+			wp_kses(
+				sprintf(
+					/* translators: 1: block table, 2: offense table. */
+					__( 'The preset\'s tables, %1$s and %2$s, were left in place and are no longer read. Drop them when you are satisfied; this note goes away when they are gone.', 'basic-firewall' ),
+					'<code>' . esc_html( $report['storage_table'] ) . '</code>',
+					'<code>' . esc_html( $report['offenses_table'] ) . '</code>'
+				),
+				array( 'code' => array() )
+			)
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function render(): void {
+		$this->render_conversion_report();
+
 		$settings     = $this->plugin()->settings();
 		$credentials  = new Database_Credentials();
 		$backend      = (string) $settings->get( 'storage.backend', 'file' );
