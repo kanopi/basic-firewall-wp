@@ -13,6 +13,7 @@ use Kanopi\BasicFirewall\Database_Credentials;
 use Kanopi\BasicFirewall\Install\Challenge_Secret;
 use Kanopi\BasicFirewall\Plugin;
 use Kanopi\BasicFirewall\Support\Schema;
+use Kanopi\Firewall\Challenge\MathChallengeProvider;
 use Kanopi\Firewall\Challenge\RecaptchaChallengeProvider;
 use Kanopi\Firewall\Challenge\TurnstileChallengeProvider;
 use Kanopi\Firewall\Exception\ChallengeRequiredException;
@@ -137,6 +138,7 @@ final class SiteSettingsHonouredTest extends Honoured_Settings {
 		'challenge.notice'                                => 'test_challenge_page',
 		'challenge.provider_options.altcha.widget_src'    => 'test_challenge_section',
 		'challenge.provider_options.altcha.widget_integrity' => 'test_challenge_section',
+		'challenge.provider_options.math.max_attempts'    => 'test_math_answer_limit',
 		'challenge.provider_options.turnstile.site_key'   => 'test_remote_challenge_providers',
 		'challenge.provider_options.turnstile.secret_key' => 'test_remote_challenge_providers',
 		'challenge.provider_options.turnstile.theme'      => 'test_remote_challenge_providers',
@@ -1169,6 +1171,41 @@ final class SiteSettingsHonouredTest extends Honoured_Settings {
 		$this->assertStringNotContainsString( 'drop=2', $record );
 		$this->assertStringNotContainsString( '"drop"', $record );
 		$this->assertStringNotContainsString( 'secret', $record );
+	}
+
+	/**
+	 * The arithmetic challenge's answer limit reaches the provider (library 2.40.0).
+	 */
+	public function test_math_answer_limit(): void {
+		if ( ! method_exists( MathChallengeProvider::class, 'getMaxAttempts' ) ) {
+			$this->markTestSkipped( 'The bundled library predates the answer limit (2.40.0).' );
+		}
+
+		$firewall = $this->build(
+			array(
+				'challenge' => array(
+					'provider'         => 'math',
+					'secret'           => str_repeat( 'k', 48 ),
+					'provider_options' => array( 'math' => array( 'max_attempts' => 7 ) ),
+				),
+				'rules'     => array(
+					$this->rule(
+						'work',
+						'url',
+						array(
+							'match_type' => 'any',
+							'conditions' => array( self::condition( 'path', 'equals', '/work' ) ),
+						),
+						array( 'response' => 'challenge' )
+					),
+				),
+			)
+		);
+
+		$provider = self::property( $firewall, 'challengeProvider' );
+
+		$this->assertInstanceOf( MathChallengeProvider::class, $provider );
+		$this->assertSame( 7, $provider->getMaxAttempts() );
 	}
 
 	/**
