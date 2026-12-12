@@ -2553,6 +2553,27 @@ wp basic-firewall import firewall.yml --dry-run
 wp basic-firewall import firewall.yml --mode=replace --yes
 ```
 
+### A document with a rule that cannot work is refused
+
+An import checks what it is about to store (#72):
+
+- **A rule of a type this site does not have** (`type: request`, say) is
+  refused outright, and the message lists the types there are. Such a rule
+  loads no plugin and does nothing.
+- **A rule setting its type refuses**, such as a condition on a variable the
+  rule type does not read, is named in the preview. It used to be dropped
+  and reported only after the import.
+- **The library's own lint** (`ConfigLinter`, behind kanopi/firewall's
+  `bin/firewall-check`) runs over the configuration the import would
+  produce, compiled exactly as a save would compile it, presets and Advanced
+  YAML included. Only what the document *introduces* is reported, so the
+  site's existing warnings don't block every import.
+
+`wp basic-firewall import` prints all of these, `--dry-run` included, and
+refuses an import with an error unless `--force` is given; a dry run exits
+non-zero when the import would be refused. The Import screen shows them in the
+preview, before you confirm.
+
 ### One rule at a time
 
 A single rule travels on its own, which is how a rule written on one site
@@ -2881,7 +2902,18 @@ wp basic-firewall find-reference REF # which rule produced this block reference
 
 wp basic-firewall export            # portable document, credentials stripped
 wp basic-firewall import FILE       # read one back, --dry-run to preview
+wp basic-firewall lint              # the library's lint of the compiled file, --format=json for CI
 ```
+
+`lint` runs the library's `ConfigLinter` over the compiled file, the
+configuration the library actually reads, and exits non-zero on an error, so a
+CI job can run it after a deploy. It reports what a configuration says that it
+doesn't mean: a rule on a variable its plugin does not read, a challenge rule
+that takes requests from a block rule, an undeclared connection, and so on.
+The same lint runs after every save in the admin. An error or warning that
+the save introduced shows as a notice to the administrator who made it, so a
+rule in the Advanced YAML on `frobnicate` instead of a real variable is caught
+when it is saved, not when somebody notices it never fires.
 
 `check` exits 0 whether or not the address turned out to be blocked — the exit
 status reports whether the *query* ran. Read the `blocked` field.

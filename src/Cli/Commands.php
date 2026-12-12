@@ -12,6 +12,7 @@ namespace Kanopi\BasicFirewall\Cli;
 use Kanopi\BasicFirewall\Cache\Cache_Backend;
 use Kanopi\BasicFirewall\Cache\Cache_Clearer;
 use Kanopi\BasicFirewall\Cache\Cache_Warmer;
+use Kanopi\BasicFirewall\Compiler\Config_Lint;
 use Kanopi\BasicFirewall\Compiler\Evaluation_Order;
 use Kanopi\BasicFirewall\Health\Site_Health;
 use Kanopi\BasicFirewall\Library_Capabilities;
@@ -1123,6 +1124,57 @@ final class Commands {
 	}
 
 	/**
+	 * Lint the compiled configuration with the library's ConfigLinter.
+	 *
+	 * Reads the compiled file -- presets, the Advanced YAML and all, as the
+	 * library reads it -- and reports what it says that it does not mean: a
+	 * rule on a variable its plugin does not read, a challenge rule that takes
+	 * requests from a block rule, and so on. Exits non-zero on an error, for CI.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - json
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp basic-firewall lint
+	 *     wp basic-firewall lint --format=json
+	 *
+	 * @param array<int, string>    $args       Positional arguments.
+	 * @param array<string, string> $assoc_args Flags.
+	 */
+	public function lint( array $args, array $assoc_args ): void {
+		$compiled = Plugin::instance()->compiled();
+
+		if ( ! $compiled->exists() ) {
+			WP_CLI::error( 'There is no compiled configuration to lint. Run `wp basic-firewall rebuild` first.' );
+		}
+
+		$findings = Config_Lint::file( Plugin::instance()->paths()->compiled_file() );
+		$format   = (string) Utils\get_flag_value( $assoc_args, 'format', 'table' );
+		$errors   = count( Config_Lint::of( $findings, 'error' ) );
+
+		if ( 'json' === $format ) {
+			WP_CLI::line( (string) wp_json_encode( $findings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+		} elseif ( array() === $findings ) {
+			WP_CLI::success( 'The library\'s lint found nothing.' );
+		} else {
+			Utils\format_items( 'table', $findings, array( 'status', 'title', 'detail' ) );
+		}
+
+		if ( $errors > 0 ) {
+			WP_CLI::halt( 1 );
+		}
+	}
+
+	/**
 	 * Export the configuration as a portable document.
 	 *
 	 * Credentials are stripped and the document says which were removed. An
@@ -1195,6 +1247,11 @@ final class Commands {
 	 * [--yes]
 	 * : Do not prompt for confirmation.
 	 *
+	 * [--force]
+	 * : Import even when the document has an error: a rule setting its type
+	 * refuses, or an error the library's lint finds that the document
+	 * introduces. Without it such an import is refused, and a dry run says so.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp basic-firewall import firewall.yml --dry-run
@@ -1222,10 +1279,44 @@ final class Commands {
 
 		$this->print_summary( $preview['summary'] );
 
+		/*
+		 * The library's lint over what the import would produce, against what
+		 * the site has now (#72): only what the document introduces is
+		 * reported, so a site's existing warnings do not block every import.
+		 */
+		$introduced = Config_Lint::introduced(
+			Config_Lint::settings( Plugin::instance()->settings()->all() ),
+			Config_Lint::settings( $preview['result'] )
+		);
+
+		foreach ( $introduced as $finding ) {
+			if ( 'error' === $finding['status'] ) {
+				WP_CLI::warning( 'Lint error: ' . Config_Lint::describe( $finding ) );
+			} elseif ( 'warning' === $finding['status'] ) {
+				WP_CLI::warning( 'Lint: ' . Config_Lint::describe( $finding ) );
+			}
+		}
+
+		// A rule type refusing part of an incoming rule is the same kind of mistake, caught a step earlier.
+		foreach ( (array) ( $preview['summary']['rule_problems'] ?? array() ) as $problem ) {
+			WP_CLI::warning( sprintf( 'Rule setting refused: %s: %s', (string) $problem['path'], (string) $problem['message'] ) );
+		}
+
+		$lint_errors = count( Config_Lint::of( $introduced, 'error' ) ) + count( (array) ( $preview['summary']['rule_problems'] ?? array() ) );
+		$force       = (bool) Utils\get_flag_value( $assoc_args, 'force', false );
+
 		if ( Utils\get_flag_value( $assoc_args, 'dry-run', false ) ) {
+			if ( $lint_errors > 0 && ! $force ) {
+				WP_CLI::error( sprintf( 'Dry run: nothing was changed. The import would be refused: %d error(s) in the document, listed above. Fix the document, or pass --force.', $lint_errors ) );
+			}
+
 			WP_CLI::success( 'Dry run: nothing was changed.' );
 
 			return;
+		}
+
+		if ( $lint_errors > 0 && ! $force ) {
+			WP_CLI::error( sprintf( '%d error(s) in the document, listed above. Nothing was changed. Fix the document, or re-run with --force.', $lint_errors ) );
 		}
 
 		// A destructive import must not run unless it was explicitly agreed to,

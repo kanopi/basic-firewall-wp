@@ -93,11 +93,57 @@ final class Importer {
 			);
 		}
 
+		/*
+		 * A rule of a type nothing here registers loads no plugin, so it does
+		 * nothing; the compiler skips it with a note nobody reads at import
+		 * time (#72). Refused outright, naming the types there are.
+		 */
+		$unknown = self::unknown_types( $settings );
+
+		if ( array() !== $unknown ) {
+			return array(
+				'ok'       => false,
+				'error'    => sprintf(
+					/* translators: 1: the rules and their types, 2: the valid types. */
+					__( 'The document has rules of a type this site does not have: %1$s. The rule types are: %2$s.', 'basic-firewall' ),
+					implode( ', ', $unknown ),
+					implode( ', ', array_keys( Plugin::instance()->rule_types()->all() ) )
+				),
+				'settings' => array(),
+			);
+		}
+
 		return array(
 			'ok'       => true,
 			'error'    => null,
 			'settings' => $settings,
 		);
+	}
+
+	/**
+	 * The rules in a document whose type is not registered, as `id (type)`.
+	 *
+	 * @param array<string, mixed> $settings The document's settings.
+	 *
+	 * @return list<string>
+	 */
+	private static function unknown_types( array $settings ): array {
+		$registry = Plugin::instance()->rule_types();
+		$unknown  = array();
+
+		foreach ( (array) ( $settings['rules'] ?? array() ) as $rule ) {
+			if ( ! is_array( $rule ) || ! isset( $rule['type'] ) ) {
+				continue;
+			}
+
+			$type = (string) $rule['type'];
+
+			if ( ! $registry->has( $type ) ) {
+				$unknown[] = sprintf( '%s (%s)', (string) ( $rule['id'] ?? '?' ), $type );
+			}
+		}
+
+		return $unknown;
 	}
 
 	/**
@@ -123,15 +169,25 @@ final class Importer {
 		$current  = Plugin::instance()->settings()->all();
 		$incoming = $parsed['settings'];
 
-		$this->dropped = array();
+		$this->dropped  = array();
+		$this->problems = array();
 
-		$result = $this->apply_to( $current, $incoming, $mode );
+		$result  = $this->apply_to( $current, $incoming, $mode );
+		$summary = $this->summarize( $current, $incoming, $result, $mode );
+
+		/*
+		 * What a rule type refused in an incoming rule -- a condition on a
+		 * variable it does not read, say, which the type drops and the rule
+		 * then never matches (#72). Reported only after the import used to be
+		 * applied; in the preview, it can stop one.
+		 */
+		$summary['rule_problems'] = $this->problems;
 
 		return array(
 			'ok'      => true,
 			'error'   => null,
 			'result'  => $result,
-			'summary' => $this->summarize( $current, $incoming, $result, $mode ),
+			'summary' => $summary,
 		);
 	}
 
@@ -144,8 +200,6 @@ final class Importer {
 	 * @return array{ok: bool, error: string|null, summary: array<string, mixed>, problems: list<array{path: string, message: string}>}
 	 */
 	public function import( string $yaml, string $mode = 'merge' ): array {
-		$this->problems = array();
-
 		$preview = $this->preview( $yaml, $mode );
 
 		if ( ! $preview['ok'] ) {
