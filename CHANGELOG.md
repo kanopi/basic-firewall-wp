@@ -30,6 +30,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - **Requires and bundles kanopi/firewall 2.39.0** (from 2.38.0) (#74).
 
+### Fixed
+
+- **The retired `logging-pantheon` preset is no longer offered** (#76). Any
+  preset whose file says `retired:` is listed under *Not available on this
+  site* with the library's note, and left out of the compiled file if a site
+  already had it on, so the library's warning on every load stops.
+- **The `challenge-pantheon` preset is no longer offered** (#77). It sets only
+  the challenge provider and the pass cookie name, and an include overrides the
+  file that includes it, so it would have replaced the Challenge screen's
+  values without the screen showing it.
+
 ## [1.0.0-rc.9]
 
 **Ninth release candidate for 1.0.0.** Published as a GitHub pre-release, so
