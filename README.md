@@ -973,6 +973,14 @@ wants, in its own language and colours:
 | Challenge | Challenge screen, *Challenge page* | Tab title, heading, intro line, button label, error message, notices, and its own language, CSS and stylesheet |
 | Block | General screen, *Block and lockdown pages* | Off or on, tab title, heading. Its text is the banning message, a paragraph per line |
 | Lockdown | General screen, *Block and lockdown pages* | Off or on, tab title, heading, message |
+
+The arithmetic challenge asks one sum per page. From `kanopi/firewall` 2.40.0
+each question can be solved once and takes three answers, then the visitor is
+given a new one. **Answers per question** on the Challenge screen sets the
+limit, from 1 to 20
+([kanopi/firewall#511](https://github.com/kanopi/firewall/issues/511)). Before,
+one question took any number of answers, so a script could try every possible
+sum.
 | All three | General screen, *Page appearance* | Language tag, extra CSS, a stylesheet |
 
 The challenge page's own CSS is added after *Page appearance*'s, so a site's
@@ -1905,6 +1913,12 @@ Tick one on the Presets screen and it is included **by reference**, not copied,
 so it updates when the library does. `wp basic-firewall sources` lists what is
 available, and the Compiled screen is the only place that shows what a preset
 actually contributed.
+
+From `kanopi/firewall` 2.40.0 every rule in a shipped preset is named after its
+file (`ai-crawlers`, `malicious-requests`, …), so the **Log** screen's *Rule*
+column and filter say which preset matched instead of `Url`. Rows written
+before keep the old value. Avoid giving a rule of your own a preset's name: the
+library warns about duplicate names.
 
 The Compiled screen shows every credential in the file as `[redacted]` —
 passwords, secret keys, tokens, API keys, a list's headers and the credential in
