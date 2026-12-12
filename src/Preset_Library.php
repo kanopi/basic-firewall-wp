@@ -220,7 +220,21 @@ final class Preset_Library {
 		foreach ( $enabled as $name ) {
 			$preset = $all[ (string) $name ] ?? null;
 
+			/*
+			 * Said, not skipped. From kanopi/firewall 2.39.0 an include naming
+			 * a missing file is a load error, which require_config turns into
+			 * a refusal to start (kanopi/firewall#516), so nothing that is not
+			 * there may be emitted. But a preset that has vanished, because a
+			 * library update removed it or a plugin that contributed it was
+			 * deactivated, still takes rules away, and that is worth knowing.
+			 */
 			if ( null === $preset ) {
+				$this->problems[] = sprintf(
+					/* translators: %s: preset name. */
+					__( 'The preset "%s" is enabled, but neither the firewall library nor any active plugin provides it any more, so its rules were left out. Save the Presets screen to remove it.', 'basic-firewall' ),
+					(string) $name
+				);
+
 				continue;
 			}
 
@@ -247,8 +261,19 @@ final class Preset_Library {
 				continue;
 			}
 
-			if ( isset( $preset['file'] ) && is_readable( (string) $preset['file'] ) ) {
-				$paths[] = (string) $preset['file'];
+			if ( isset( $preset['file'] ) ) {
+				if ( ! is_readable( (string) $preset['file'] ) ) {
+					$this->problems[] = sprintf(
+						/* translators: 1: preset name, 2: file path. */
+						__( 'The preset "%1$s" could not be read from %2$s, so its rules were left out.', 'basic-firewall' ),
+						(string) $name,
+						(string) $preset['file']
+					);
+
+					continue;
+				}
+
+				$paths[] = $this->portable_path( (string) $preset['file'] );
 
 				continue;
 			}
@@ -269,6 +294,33 @@ final class Preset_Library {
 		}
 
 		return $paths;
+	}
+
+	/**
+	 * A shipped preset's path as the library's own `{presets_dir}` token.
+	 *
+	 * The compiled file lives in the uploads directory, which hosts copy
+	 * between environments: pull a live site's files into a local one and its
+	 * compiled file comes along. An absolute path into one environment's plugin
+	 * directory names a file that is not there in the other. From
+	 * kanopi/firewall 2.39.0 that is a load error, and under require_config a
+	 * refusal to start (#81). The token resolves to the presets directory
+	 * beside whichever copy of the library reads the file, which is the
+	 * directory this list was read from.
+	 *
+	 * Anything outside that directory, a filtered preset with a file of its
+	 * own, is left absolute: there is no token for it.
+	 *
+	 * @param string $file Absolute path.
+	 */
+	private function portable_path( string $file ): string {
+		$dir = $this->library_preset_dir();
+
+		if ( null === $dir || dirname( $file ) !== $dir ) {
+			return $file;
+		}
+
+		return '{presets_dir}/' . basename( $file );
 	}
 
 	/**

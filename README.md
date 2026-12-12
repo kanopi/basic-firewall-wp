@@ -1894,6 +1894,22 @@ so it updates when the library does. `wp basic-firewall sources` lists what is
 available, and the Compiled screen is the only place that shows what a preset
 actually contributed.
 
+The reference is `{presets_dir}/<name>.yml`, the library's own token for its
+presets directory, not an absolute path. The compiled file lives in the uploads
+directory, which gets copied between environments (pull a live site's files into
+a local one and its compiled file comes along), and an absolute path names the
+other environment's plugin directory. From kanopi/firewall 2.39.0 an include
+that names a missing file stops the firewall starting while **Report a
+configuration that fails to load** is on
+([kanopi/firewall#516](https://github.com/kanopi/firewall/issues/516)), so:
+
+- an enabled preset that no longer exists is left out, and reported as a compile
+  problem;
+- Site Health's **Basic Firewall compiled configuration** check is critical if
+  the compiled file includes anything that isn't there, such as a file compiled
+  before this release and copied from another environment. **Rebuild the
+  firewall** fixes it.
+
 The Compiled screen shows every credential in the file as `[redacted]` —
 passwords, secret keys, tokens, API keys, a list's headers and the credential in
 a list URL — along with anything the settings hold at a secret path, wherever it

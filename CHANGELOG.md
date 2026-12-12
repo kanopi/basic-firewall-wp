@@ -21,6 +21,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the Logging screen, or `wp basic-firewall migrate` (#75 makes this visible).
 - **Served challenges are logged at `warning`**, as blocks are, so every
   handler at the default level now records them.
+- **A preset include that names a missing file stops the firewall starting**
+  while **Report a configuration that fails to load** is on, where it used to
+  start without that file's rules
+  ([kanopi/firewall#516](https://github.com/kanopi/firewall/issues/516)). The
+  first compile after upgrading writes portable paths, which avoids it.
 - **Concurrent writers of one block or one spent challenge solution no longer
   both win**
   ([kanopi/firewall#486](https://github.com/kanopi/firewall/issues/486)).
@@ -29,6 +34,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 
 - **Requires and bundles kanopi/firewall 2.39.0** (from 2.38.0) (#74).
+- **Presets compile as `{presets_dir}/<name>.yml`**, not absolute paths, so a
+  compiled file copied between environments still loads (#81). From
+  kanopi/firewall 2.39.0 a missing include stops the firewall starting while
+  **Report a configuration that fails to load** is on (kanopi/firewall#516).
+
+### Fixed
+
+- **A vanished preset is reported** instead of silently dropped, and Site
+  Health is critical when the compiled file includes a file that isn't there
+  (#81).
 
 ## [1.0.0-rc.9]
 

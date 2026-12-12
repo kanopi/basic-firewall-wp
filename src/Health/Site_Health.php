@@ -29,6 +29,7 @@ use Kanopi\BasicFirewall\Support\Reverse_Dns;
 use Kanopi\BasicFirewall\Support\Site_Layout;
 use Kanopi\Firewall\Firewall;
 use Kanopi\Firewall\Utility\RequestPath;
+use Kanopi\Firewall\Utility\TokenSubstitute;
 use Kanopi\Firewall\Utility\ReverseDns\ReverseDnsSettings;
 use Symfony\Component\Yaml\Yaml;
 
@@ -490,6 +491,16 @@ final class Site_Health {
 			);
 		}
 
+		$missing = self::missing_includes( (string) $compiled->contents() );
+
+		if ( array() !== $missing ) {
+			return self::critical(
+				__( 'The compiled configuration includes files that are not there', 'basic-firewall' ),
+				'<p>' . esc_html__( 'Usually a compiled file copied from another environment, such as a live site\'s files pulled into a local one, whose paths name that environment\'s plugin directory. With "Report a configuration that fails to load" on (the default), the firewall library refuses to start, so every request is allowed through. With it off, the firewall runs without those files\' rules. Rebuilding writes paths that work here.', 'basic-firewall' ) . '</p><ul style="list-style:disc;margin-left:2em"><li>' . implode( '</li><li>', array_map( 'esc_html', $missing ) ) . '</li></ul>',
+				self::rebuild_action()
+			);
+		}
+
 		$failure = Runner::failure();
 
 		if ( null !== $failure ) {
@@ -896,6 +907,64 @@ final class Site_Health {
 	}
 
 	/**
+	 * A compiled `configs:` entry as the path the library will open.
+	 *
+	 * Through the library's own resolver, so `{presets_dir}` and a relative
+	 * path mean here exactly what they mean to it. Null for an entry it
+	 * refuses outright.
+	 *
+	 * @param string $entry The entry as compiled.
+	 */
+	private static function include_path( string $entry ): ?string {
+		try {
+			return TokenSubstitute::normalizeInclude( $entry, dirname( Plugin::instance()->paths()->compiled_file() ) );
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Includes in the compiled file that name a file that does not exist.
+	 *
+	 * From kanopi/firewall 2.39.0 a missing include is a load error, which
+	 * require_config turns into a refusal to start (kanopi/firewall#516).
+	 * Before it, the whole file was discarded and the firewall started on its
+	 * defaults. Either way no rule is enforced, but now the cause is this
+	 * specific (#81). A glob is skipped: one matching nothing is not an error.
+	 *
+	 * @param string $yaml The compiled file.
+	 *
+	 * @return list<string> The entries, as compiled.
+	 */
+	private static function missing_includes( string $yaml ): array {
+		try {
+			$config = '' === $yaml ? array() : Yaml::parse( $yaml );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$missing = array();
+
+		foreach ( is_array( $config ) ? (array) ( $config['configs'] ?? array() ) : array() as $entry ) {
+			if ( ! is_string( $entry ) ) {
+				continue;
+			}
+
+			$path = self::include_path( $entry );
+
+			if ( null === $path || false !== strpbrk( $path, '*?[' ) ) {
+				continue;
+			}
+
+			if ( ! file_exists( $path ) ) {
+				$missing[] = $entry;
+			}
+		}
+
+		return $missing;
+	}
+
+	/**
 	 * The enabled presets the compiled file includes, parsed.
 	 *
 	 * @param array<mixed> $config The compiled file, parsed.
@@ -906,7 +975,9 @@ final class Site_Health {
 		$presets = array();
 
 		foreach ( (array) ( $config['configs'] ?? array() ) as $file ) {
-			if ( ! is_string( $file ) || ! is_readable( $file ) ) {
+			$file = is_string( $file ) ? self::include_path( $file ) : null;
+
+			if ( null === $file || ! is_readable( $file ) ) {
 				continue;
 			}
 
