@@ -2540,6 +2540,24 @@ wp basic-firewall import firewall.yml --dry-run
 wp basic-firewall import firewall.yml --mode=replace --yes
 ```
 
+### An import that changes the mode is refused unless agreed to
+
+A committed document goes stale. One written while a site was in log mode,
+imported once the site enforces, switches enforcement off, and the summary
+used to say only "Sections changed: global" (#73). Now the preview names it —
+`This import changes the mode from block to log.`, or `turns the firewall off`
+— on the Import screen, as the first thing in the preview, and from
+`wp basic-firewall import`, `--dry-run` included. When the site's running mode
+differs from its settings (the Advanced YAML or `BASIC_FIREWALL_MODE`), or a
+panic file is forcing one, the command says that too.
+
+The command then refuses the import, **even with `--yes`**, because `--yes` is
+what every deploy script passes. Agree to it by name:
+
+```bash
+wp basic-firewall import firewall.yml --yes --accept-mode-change
+```
+
 ### One rule at a time
 
 A single rule travels on its own, which is how a rule written on one site
@@ -2868,6 +2886,23 @@ wp basic-firewall find-reference REF # which rule produced this block reference
 
 wp basic-firewall export            # portable document, credentials stripped
 wp basic-firewall import FILE       # read one back, --dry-run to preview
+
+wp basic-firewall log export        # the database log, oldest first, without visitors' addresses
+```
+
+`log export` reads the database log handler's table, read-only, so checking what
+a live site's firewall does needs no `wp db query` (#73). `--since` and
+`--until` take anything `strtotime()` reads (`2026-12-01`, `"-7 days"`),
+`--rule` narrows to one rule's logged name, and `--format` is `tsv` (the
+default; tabs and newlines in a value are escaped, so each entry is one line),
+`csv` or `json`. By default it writes `logged_at` (UTC, ISO 8601), `level`,
+`outcome`, `message`, `plugin_name`, `method`, `path` and `user_agent`.
+**`client_ip` and `context` are left out** unless `--fields` names them, so the
+output can be handed around without exposing visitors' addresses:
+
+```bash
+wp basic-firewall log export --since="-1 day" --rule=ai-crawlers
+wp basic-firewall log export --fields=logged_at,outcome,path,client_ip --format=csv
 ```
 
 `check` exits 0 whether or not the address turned out to be blocked — the exit

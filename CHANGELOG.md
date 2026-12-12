@@ -9,6 +9,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### What changes on upgrade
 
+- **An import that changes the firewall mode, or turns the firewall off, is
+  refused** by `wp basic-firewall import` unless `--accept-mode-change` is
+  given, even with `--yes` (#73). A deploy script importing a committed
+  document may need the flag.
 - **The math challenge no longer puts its answer in the page**
   ([kanopi/firewall#487](https://github.com/kanopi/firewall/issues/487)). The
   hidden state carries only an HMAC of the answer, so a script can no longer
@@ -79,6 +83,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- **`wp basic-firewall log export`** (#73). The database log, oldest first,
+  read-only, filtered by `--since`, `--until` and `--rule`, as TSV, CSV or
+  JSON. Leaves out `client_ip` and `context` unless `--fields` names them.
+- **Imports name an enforcement change** (#73). The Import screen and
+  `wp basic-firewall import` say when a document would change the mode or turn
+  the firewall off; the command refuses it without `--accept-mode-change`.
 - **Site Health: Basic Firewall database tables.** Lists any column or index a
   firewall table is missing, and says what a missing log `outcome` column costs
   (#75). The answer is kept until the compiled file or the library changes, a
