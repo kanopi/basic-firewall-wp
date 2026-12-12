@@ -14,6 +14,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   hidden state carries only an HMAC of the answer, so a script can no longer
   post it back without reading the question. A math interstitial rendered
   before the upgrade and answered after it is refused once.
+- **A math question is single use and takes three answers**
+  ([kanopi/firewall#511](https://github.com/kanopi/firewall/issues/511),
+  2.40.0). Before, one question took any number of answers, so a script could
+  post every possible sum, and a solved one could be reposted until it expired.
+  A visitor who runs out is given a new question. Set the limit with
+  **Answers per question** on the Challenge screen.
+- **Preset rules are logged under the preset's name**
+  ([kanopi/firewall#512](https://github.com/kanopi/firewall/issues/512),
+  2.40.0): `ai-crawlers`, `malicious-requests` and so on, where they said
+  `Url`, `VulnerabilityScore` or `RateLimit`. Update any alert or query that
+  filters on the old values; rows already written keep them. A rule of your
+  own with a preset's name now draws the library's duplicate-name warning.
 - **The log table gains an `outcome` column**
   ([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)). Until
   it is added, each request that logs a verdict makes one failed insert and
@@ -33,7 +45,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
-- **Requires and bundles kanopi/firewall 2.39.0** (from 2.38.0) (#74).
+- **Requires and bundles kanopi/firewall 2.40.0** (from 2.38.0) (#74). 2.39.1
+  fixes 2.39.0's atomic `add()` on PostgreSQL and MySQL; nothing to do.
+- **Challenge screen: Answers per question** for the arithmetic challenge,
+  default 3 (#74).
 - **Presets compile as `{presets_dir}/<name>.yml`**, not absolute paths, so a
   compiled file copied between environments still loads (#81). From
   kanopi/firewall 2.39.0 a missing include stops the firewall starting while
