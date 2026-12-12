@@ -58,6 +58,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   changes nothing.
 - **The Logging screen's migrate button is now Bring tables up to date**, and
   is the primary button while anything is missing (#75).
+- **ALTCHA is the default challenge for new installs** (#80), not arithmetic,
+  whose question is in the page so a script can answer it. Sites already
+  using arithmetic keep it: upgrade routine 14 pins it where the stored
+  settings name no provider. A remote provider saved without its keys now
+  falls back to ALTCHA.
+- **ALTCHA's widget is served from the plugin, not jsDelivr** (#80). The
+  plugin ships `altcha@2.3.0`'s `dist/altcha.js` (MIT) and compiles it, with
+  its integrity digest, whenever the Challenge screen names no widget URL.
+  The Challenge screen's provider copy now says what each one stops.
 
 ### Added
 

@@ -213,7 +213,7 @@ final class Library_Map {
 	 * @var array<string, string>
 	 */
 	public const CHALLENGE_PROVIDERS = array(
-		'math'      => 'Arithmetic — one addition, no JavaScript, no external script, a few guesses per question',
+		'math'      => 'Arithmetic — one addition, no JavaScript, a few guesses per question; a script that reads the page passes',
 		'altcha'    => 'ALTCHA proof of work — costs bots CPU, single-use solutions',
 		'turnstile' => 'Cloudflare Turnstile — verified by Cloudflare, usually no puzzle',
 		'recaptcha' => 'Google reCAPTCHA — the checkbox (v2) or invisible scoring (v3)',

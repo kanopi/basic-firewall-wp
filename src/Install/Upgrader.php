@@ -400,6 +400,34 @@ final class Upgrader {
 					$settings->replace( $values );
 				}
 			},
+
+			/*
+			 * 14: keep the arithmetic challenge where it was the default (#80).
+			 *
+			 * The default provider is now ALTCHA. Settings are read with the
+			 * schema's defaults filled in, so a site whose stored document has
+			 * no provider would switch on upgrade, and its visitors would meet a
+			 * different challenge, one that needs JavaScript, without anybody
+			 * choosing it. Activation stores every default, so this is unlikely,
+			 * but it is cheap to be sure: the stored option is read as stored,
+			 * and `math` is written only where it says nothing.
+			 *
+			 * Idempotent: a stored provider, whichever it is, is left alone.
+			 */
+			14 => static function (): void {
+				$stored = get_option( Schema::OPTION, array() );
+
+				if ( ! is_array( $stored ) || array() === $stored || isset( $stored['challenge']['provider'] ) ) {
+					return;
+				}
+
+				$settings = Plugin::instance()->settings();
+				$values   = $settings->all();
+
+				$values['challenge']['provider'] = 'math';
+
+				$settings->replace( $values );
+			},
 		);
 	}
 

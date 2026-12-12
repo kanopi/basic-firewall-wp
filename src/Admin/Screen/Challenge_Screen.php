@@ -54,7 +54,7 @@ final class Challenge_Screen extends Screen {
 		$settings = $this->plugin()->settings();
 		$all      = $settings->all();
 
-		$provider = $this->posted( 'provider', 'math' );
+		$provider = $this->posted( 'provider', 'altcha' );
 
 		$all['challenge']['provider']    = $provider;
 		$all['challenge']['path']        = $this->posted( 'path' );
@@ -192,7 +192,7 @@ final class Challenge_Screen extends Screen {
 	 */
 	public function render(): void {
 		$settings = $this->plugin()->settings();
-		$provider = (string) $settings->get( 'challenge.provider', 'math' );
+		$provider = (string) $settings->get( 'challenge.provider', 'altcha' );
 
 		$this->open_form();
 
@@ -201,7 +201,7 @@ final class Challenge_Screen extends Screen {
 		$this->row(
 			__( 'Provider', 'basic-firewall' ),
 			self::select( 'provider', Library_Map::CHALLENGE_PROVIDERS, $provider ),
-			__( 'The first two run entirely on this site: no account, no third party, nothing leaves. The last two are verified by Cloudflare or Google — stronger bot detection, in exchange for an account, a key pair, an outbound request while the visitor waits, and the visitor\'s browser contacting another origin.', 'basic-firewall' )
+			__( 'ALTCHA, the default, makes the visitor\'s browser do a small proof of work: nothing to solve, but it needs JavaScript, and each solution works once. Arithmetic needs no JavaScript, but the question is in the page, so a script that reads it passes; it stops only clients that do not try. Both run on this site: no account and no third party, with ALTCHA\'s widget served from this plugin\'s own copy. The last two are verified by Cloudflare or Google — stronger bot detection, in exchange for an account, a key pair, an outbound request while the visitor waits, and the visitor\'s browser contacting another origin.', 'basic-firewall' )
 		);
 
 		$this->render_secret_row();
@@ -407,6 +407,11 @@ final class Challenge_Screen extends Screen {
 
 			echo '</tbody></table>';
 
+			printf(
+				'<p class="description">%s</p>',
+				esc_html__( 'The answer is not in the page, but the question is, so a script that reads the page and adds two numbers passes. It keeps out clients that do not try, and that is all. ALTCHA costs a bot real work.', 'basic-firewall' )
+			);
+
 			return;
 		}
 
@@ -418,13 +423,13 @@ final class Challenge_Screen extends Screen {
 			$this->row(
 				__( 'Widget script URL', 'basic-firewall' ),
 				self::text( 'options[altcha][widget_src]', (string) ( $options['widget_src'] ?? '' ) ),
-				__( 'Where the visitor\'s browser loads the ALTCHA widget from. Self-host it if you would rather the challenge involved no third party at all.', 'basic-firewall' )
+				__( 'Where the visitor\'s browser loads the ALTCHA widget from. Leave it empty to use the copy this plugin ships, served from this site, so no third party is involved. Set it only to serve the widget from somewhere else, such as your own CDN.', 'basic-firewall' )
 			);
 
 			$this->row(
 				__( 'Subresource Integrity digest', 'basic-firewall' ),
 				self::text( 'options[altcha][widget_integrity]', (string) ( $options['widget_integrity'] ?? '' ) ),
-				__( 'Pins the script to a known hash, so a compromised CDN cannot serve different code to your challenged visitors.', 'basic-firewall' )
+				__( 'Pins the script to a known hash, so a compromised CDN cannot serve different code to your challenged visitors. Only used with a widget script URL of your own; the plugin\'s copy is pinned automatically.', 'basic-firewall' )
 			);
 
 			echo '</tbody></table>';
