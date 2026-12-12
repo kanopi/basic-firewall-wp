@@ -17,8 +17,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **The log table gains an `outcome` column**
   ([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)). Until
   it is added, each request that logs a verdict makes one failed insert and
-  writes the outcome into `context` instead. Add it with **Add missing table indexes** on
-  the Logging screen, or `wp basic-firewall migrate` (#75 makes this visible).
+  writes the outcome into `context` instead. Site Health now says so (see
+  Added); add it with **Bring tables up to date** on the Logging screen, or
+  `wp basic-firewall migrate`.
 - **Served challenges are logged at `warning`**, as blocks are, so every
   handler at the default level now records them.
 - **Concurrent writers of one block or one spent challenge solution no longer
@@ -29,6 +30,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 
 - **Requires and bundles kanopi/firewall 2.39.0** (from 2.38.0) (#74).
+- **The Logging screen's migrate button is now Bring tables up to date**, and
+  is the primary button while anything is missing (#75).
+
+### Added
+
+- **Site Health: Basic Firewall database tables.** Lists any column or index a
+  firewall table is missing, and says what a missing log `outcome` column costs
+  (#75). The answer is kept until the compiled file or the library changes, a
+  migration runs, or twelve hours pass, so the admin notice that runs Site
+  Health on every admin screen doesn't read every table's schema each time.
+  The Logging screen shows the same warning above its button.
 
 ## [1.0.0-rc.9]
 
