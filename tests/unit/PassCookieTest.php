@@ -52,6 +52,34 @@ final class PassCookieTest extends TestCase {
 	}
 
 	/**
+	 * On Pantheon the default is prefixed, and only a STYXKEY_ name is forwarded (#78).
+	 */
+	public function test_the_default_on_pantheon(): void {
+		$this->assertFalse( Pass_Cookie::on_pantheon(), 'PANTHEON_ENVIRONMENT is set where these tests run, so the off-Pantheon cases check nothing.' );
+		$this->assertFalse( Pass_Cookie::stripped_on_this_host( 'my_pass' ), 'A host whose rules are unknown was judged.' );
+
+		putenv( 'PANTHEON_ENVIRONMENT=dev' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- the environment is how Pantheon is detected.
+
+		try {
+			$this->assertTrue( Pass_Cookie::on_pantheon() );
+			$this->assertSame( self::NAME, Pass_Cookie::default_name() );
+			$this->assertSame( self::NAME, Pass_Cookie::name( '' ) );
+			$this->assertSame( self::NAME, Pass_Cookie::name( 'bfw_pass' ), 'The stored default was not prefixed.' );
+			$this->assertSame( self::NAME, Pass_Cookie::name( 'my pass' ) );
+			$this->assertSame( 'my_pass', Pass_Cookie::name( 'my_pass' ), 'A name the admin chose was changed.' );
+			$this->assertSame( self::MARKER, Pass_Cookie::marker_name( Pass_Cookie::name( '' ) ) );
+
+			$this->assertTrue( Pass_Cookie::stripped_on_this_host( 'my_pass' ) );
+			$this->assertTrue( Pass_Cookie::stripped_on_this_host( 'bfw_pass' ) );
+			$this->assertFalse( Pass_Cookie::stripped_on_this_host( 'STYXKEY_anything' ) );
+		} finally {
+			putenv( 'PANTHEON_ENVIRONMENT' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- undoing what the test set.
+		}
+
+		$this->assertSame( 'bfw_pass', Pass_Cookie::name( '' ) );
+	}
+
+	/**
 	 * Valid cookie names are RFC 6265 tokens.
 	 */
 	public function test_valid_names(): void {

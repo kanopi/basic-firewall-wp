@@ -146,6 +146,18 @@ final class Challenge_Screen extends Screen {
 			}
 		}
 
+		// Saved, because it is a valid name and the admin may know better, but said plainly.
+		if ( Pass_Cookie::stripped_on_this_host( Pass_Cookie::name( (string) $all['challenge']['cookie_name'] ) ) ) {
+			Notices::add(
+				sprintf(
+					/* translators: %s: a cookie name that works on Pantheon. */
+					esc_html__( 'This site is on Pantheon, whose CDN strips cookies whose names do not start with STYXKEY_. A visitor who solves a challenge will not send this pass cookie back, and will be challenged again on every request. Use a name starting STYXKEY_, such as %s.', 'basic-firewall' ),
+					'<code>' . esc_html( Pass_Cookie::PANTHEON_PREFIX . Pass_Cookie::DEFAULT_NAME ) . '</code>'
+				),
+				'warning'
+			);
+		}
+
 		$problems = $settings->replace( $all );
 
 		foreach ( $problems as $problem ) {
@@ -200,8 +212,12 @@ final class Challenge_Screen extends Screen {
 
 		$this->row(
 			__( 'Pass token cookie', 'basic-firewall' ),
-			self::text( 'cookie_name', (string) $settings->get( 'challenge.cookie_name', '' ) ),
+			// The name in use, which on Pantheon is the prefixed default when none was chosen.
+			self::text( 'cookie_name', Pass_Cookie::name( (string) $settings->get( 'challenge.cookie_name', '' ) ) ),
 			__( 'The cookie a solved challenge is remembered in. Some hosts and edge caches only pass on cookies whose names match their own rules; if visitors are challenged again straight after solving one, set a name your host forwards. Changing it invalidates passes already issued, so each visitor holding one is challenged once more.', 'basic-firewall' )
+			. ( Pass_Cookie::on_pantheon()
+				? ' ' . __( 'This site is on Pantheon, whose CDN strips every cookie whose name does not start with STYXKEY_, so the default here is STYXKEY_bfw_pass.', 'basic-firewall' )
+				: '' )
 		);
 
 		$this->row(

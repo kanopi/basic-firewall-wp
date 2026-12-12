@@ -32,6 +32,17 @@ final class Pass_Cookie {
 	public const DEFAULT_NAME = 'bfw_pass';
 
 	/**
+	 * The prefix Pantheon's Global CDN requires before it passes a cookie on.
+	 *
+	 * Every other cookie, `bfw_pass` included, is stripped before the request
+	 * reaches PHP. So a pass under the plain default never comes back, and a
+	 * visitor who solves a challenge is challenged again on every request
+	 * (#78). This is the only prefix kanopi/firewall's doctor accepts as
+	 * forwarded (kanopi/firewall#492), so it is the only one trusted here.
+	 */
+	public const PANTHEON_PREFIX = 'STYXKEY_';
+
+	/**
 	 * Appended to the pass cookie's name to name the solved marker.
 	 */
 	public const MARKER_SUFFIX = '_solved';
@@ -78,7 +89,53 @@ final class Pass_Cookie {
 	public static function name( string $stored ): string {
 		$stored = trim( $stored );
 
-		return self::is_valid( $stored ) ? $stored : self::DEFAULT_NAME;
+		/*
+		 * The schema stores the default as a value, so a site that never set
+		 * a name and one that typed `bfw_pass` look the same. Both get the
+		 * default for this host, and on Pantheon a literal `bfw_pass` could
+		 * never work anyway.
+		 */
+		if ( ! self::is_valid( $stored ) || self::DEFAULT_NAME === $stored ) {
+			return self::default_name();
+		}
+
+		return $stored;
+	}
+
+	/**
+	 * The default name on this host: prefixed on Pantheon, plain elsewhere.
+	 */
+	public static function default_name(): string {
+		return self::on_pantheon() ? self::PANTHEON_PREFIX . self::DEFAULT_NAME : self::DEFAULT_NAME;
+	}
+
+	/**
+	 * Is this running on Pantheon?
+	 *
+	 * PANTHEON_ENVIRONMENT, which the platform sets for web requests and
+	 * Terminus alike, and the variable kanopi/firewall's doctor reads. Read from
+	 * the environment, $_ENV and $_SERVER, because which of those PHP fills
+	 * depends on variables_order and the SAPI.
+	 */
+	public static function on_pantheon(): bool {
+		$value = getenv( 'PANTHEON_ENVIRONMENT' );
+
+		if ( false === $value || '' === $value ) {
+			$value = $_ENV['PANTHEON_ENVIRONMENT'] ?? $_SERVER['PANTHEON_ENVIRONMENT'] ?? ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared with '', never output.
+		}
+
+		return is_string( $value ) && '' !== $value;
+	}
+
+	/**
+	 * Would Pantheon's CDN strip a cookie of this name?
+	 *
+	 * False off Pantheon, where nothing here knows the host's rules.
+	 *
+	 * @param string $name Cookie name.
+	 */
+	public static function stripped_on_this_host( string $name ): bool {
+		return self::on_pantheon() && 0 !== strpos( $name, self::PANTHEON_PREFIX );
 	}
 
 	/**

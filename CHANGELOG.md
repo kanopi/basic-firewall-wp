@@ -30,6 +30,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - **Requires and bundles kanopi/firewall 2.39.0** (from 2.38.0) (#74).
 
+### Fixed
+
+- **On Pantheon, solved challenges no longer repeat forever** (#78). Pantheon's
+  CDN strips cookies not named `STYXKEY_*`, so the default pass cookie
+  `bfw_pass` never came back. With `PANTHEON_ENVIRONMENT` set, the default is
+  now `STYXKEY_bfw_pass`, applied on the first compile after upgrading. The
+  Challenge screen shows the name in use and warns when a chosen name lacks the
+  prefix, and a new Site Health check, **Basic Firewall challenge pass cookie**,
+  is critical while a challenge is in use with a cookie Pantheon will strip.
+
 ## [1.0.0-rc.9]
 
 **Ninth release candidate for 1.0.0.** Published as a GitHub pre-release, so

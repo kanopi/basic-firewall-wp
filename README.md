@@ -1044,6 +1044,18 @@ in both modes. The wp-config.php path reads the pass cookie's name from the
 runtime sidecar beside the compiled file, which is written whenever the name
 is not the default.
 
+**On Pantheon** the Global CDN strips every cookie whose name does not start
+with `STYXKEY_`, so the plain default would never come back (#78). When
+`PANTHEON_ENVIRONMENT` is set, the default is therefore `STYXKEY_bfw_pass` (and
+its marker `STYXKEY_bfw_pass_solved`): with no name chosen, or the stored
+default `bfw_pass`, that is what is compiled, issued and shown in the field. A
+name you chose yourself is left alone, but saving one without the prefix shows
+a warning, and Site Health's **Basic Firewall challenge pass cookie** check is
+critical while a challenge is in use with a cookie Pantheon will strip. It reads
+the compiled file, so a name set in the Advanced YAML is checked too. The first
+compile after upgrading renames the default on Pantheon. No pass is lost,
+because none could have come back. Off Pantheon, nothing changes.
+
 The library's `challenge.notice`, a fixed line shown on every challenge page
 ("Having trouble? Email help@example.com."), has no field on the Challenge
 screen yet; set it in the Advanced YAML if you want one.

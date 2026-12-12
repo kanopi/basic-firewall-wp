@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanopi\BasicFirewall\Tests\integration;
 
 use Kanopi\BasicFirewall\Admin\Screen\Challenge_Screen;
+use Kanopi\BasicFirewall\Health\Site_Health;
 use Kanopi\BasicFirewall\Plugin;
 use Symfony\Component\Yaml\Yaml;
 
@@ -81,6 +82,37 @@ final class PassCookieNameTest extends Settings_Snapshot {
 		$this->given_challenge( null );
 
 		$this->assertStringContainsString( 'cookie_name: bfw_pass', (string) Plugin::instance()->compiled()->contents() );
+	}
+
+	/**
+	 * On Pantheon the default compiles prefixed, and Site Health catches a name the CDN strips (#78).
+	 *
+	 * @covers \Kanopi\BasicFirewall\Health\Site_Health::check
+	 */
+	public function test_on_pantheon_the_pass_cookie_is_one_the_cdn_forwards(): void {
+		require_once ABSPATH . 'wp-admin/includes/template.php';
+
+		$this->assertSame( 'good', Site_Health::check( 'pass_cookie' )['status'], 'Off Pantheon, the check judged a host it knows nothing about.' );
+
+		putenv( 'PANTHEON_ENVIRONMENT=dev' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- the environment is how Pantheon is detected.
+
+		try {
+			$this->given_challenge( 'bfw_pass' );
+
+			$this->assertSame( self::CUSTOM, $this->compiled()['challenge']['cookie_name'] ?? null, 'The stored default compiled unprefixed on Pantheon.' );
+			$this->assertSame( self::CUSTOM, Plugin::instance()->compiled()->pass_cookie(), 'The runner would set a different cookie.' );
+			$this->assertSame( self::CUSTOM, self::field_value( $this->render_screen(), 'cookie_name' ), 'The screen does not show the name in use.' );
+			$this->assertSame( 'good', Site_Health::check( 'pass_cookie' )['status'] );
+
+			$this->given_challenge( 'my_pass' );
+
+			$result = Site_Health::check( 'pass_cookie' );
+
+			$this->assertSame( 'critical', $result['status'] );
+			$this->assertStringContainsString( 'my_pass', $result['label'] );
+		} finally {
+			putenv( 'PANTHEON_ENVIRONMENT' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- undoing what the test set.
+		}
 	}
 
 	/**
