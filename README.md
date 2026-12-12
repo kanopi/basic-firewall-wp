@@ -1896,7 +1896,7 @@ turns up, so a document that skipped the upgrade still loads.
 ## Presets
 
 A preset is a rule set the firewall library ships — AI crawlers, malicious URLs,
-honeypot paths, rate limiting, the Pantheon storage and logging conventions.
+honeypot paths, rate limiting, headless browsers, the Pantheon storage convention.
 Tick one on the Presets screen and it is included **by reference**, not copied,
 so it updates when the library does. `wp basic-firewall sources` lists what is
 available, and the Compiled screen is the only place that shows what a preset
@@ -1924,7 +1924,27 @@ and breaks the block editor.
 It is therefore not offered: the Presets screen lists it under *Not available on
 this site* with that reason, and the compiler refuses it with the same reason
 recorded as a problem if it arrives some other way — an imported document, or a
-hand-edited option. Every other preset is unaffected.
+hand-edited option.
+
+### Retired and challenge-only presets are withheld
+
+Two more presets the library ships are withheld the same way, listed under
+*Not available on this site* with the reason and refused by the compiler:
+
+- **A retired preset**: any whose file says `retired:` at the top, as
+  `logging-pantheon.yml` does from kanopi/firewall 2.39.0
+  ([kanopi/firewall#500](https://github.com/kanopi/firewall/issues/500)). It
+  configures nothing, and the library would record a warning each time it
+  loaded. The reason shows the library's own note on what to use instead. A site
+  that already had it enabled compiles without it, and it is dropped from the
+  saved list the next time the Presets screen is saved.
+- **A preset that only sets challenge settings**, such as
+  `challenge-pantheon.yml`. The Challenge screen owns the provider and the pass
+  cookie name. An included file overrides the file that includes it, so the
+  preset would replace the screen's values while the screen kept showing its
+  own.
+
+Every other preset is unaffected.
 
 ### Contributing a preset
 
