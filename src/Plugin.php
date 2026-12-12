@@ -13,6 +13,7 @@ use Kanopi\BasicFirewall\Install\Capabilities;
 use Kanopi\BasicFirewall\Install\Mu_Loader;
 use Kanopi\BasicFirewall\Install\Upgrader;
 use Kanopi\BasicFirewall\Admin\Admin;
+use Kanopi\BasicFirewall\Admin\Lint_Notices;
 use Kanopi\BasicFirewall\Cache\Cache_Warmer;
 use Kanopi\BasicFirewall\Cli\Commands;
 use Kanopi\BasicFirewall\Compiler\Compiled_Config_Cache;
@@ -205,7 +206,17 @@ final class Plugin {
 	 * Rebuild the compiled configuration.
 	 */
 	public function rebuild(): void {
-		$this->compiled()->rebuild();
+		$result = $this->compiled()->rebuild();
+
+		/*
+		 * A save on any screen -- a rule, the Advanced YAML, a preset -- comes
+		 * through here. What the library's lint found that the save introduced
+		 * is shown to the administrator who made it (#72). Not on the request
+		 * path, not to a visitor, and not to WP-CLI, which has `lint`.
+		 */
+		if ( is_admin() && ! wp_doing_ajax() && ! ( defined( 'WP_CLI' ) && WP_CLI ) && current_user_can( 'manage_options' ) ) {
+			Lint_Notices::queue( $result['lint_new'] ?? array() );
+		}
 	}
 
 	/**

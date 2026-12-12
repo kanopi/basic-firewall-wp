@@ -220,6 +220,14 @@ expect fail 'export refuses a rule that does not exist' 'no rule with the identi
 expect ok 'import previews without changing anything' 'nothing was changed' \
 	import "$EXPORT_FILE" --dry-run
 
+# A rule of a type nothing registers does nothing; the import refuses it and
+# names the types there are (#72).
+readonly TYPE_FILE="$TMP/bfw-cli-unknown-type.yml"
+printf 'rules:\n  - id: bfw-cli-unknown-type\n    type: request\n    response: block\n' > "$TYPE_FILE"
+
+expect fail 'import refuses an unknown rule type' 'The rule types are' \
+	import "$TYPE_FILE" --dry-run
+
 # A stale document switching enforcement off (#73): the same document with the
 # mode flipped. The preview names the change, and the import refuses it, even
 # with --yes, unless --accept-mode-change agrees to it by name.
@@ -235,6 +243,12 @@ expect ok 'import --dry-run names a mode change' 'changes the mode from' \
 	import "$MODE_FILE" --dry-run
 expect fail 'import refuses a mode change even with --yes' 'accept-mode-change' \
 	import "$MODE_FILE" --yes
+
+printf '\nwp-cli: lint\n'
+
+# The library's ConfigLinter over the compiled file, as JSON for CI. Exits
+# non-zero only on an error, which a site's own configuration should not have.
+expect ok 'lint reports the library lint as JSON' '[' lint --format=json
 
 printf '\nwp-cli: destructive commands refuse without --yes\n'
 

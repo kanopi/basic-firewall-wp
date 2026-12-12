@@ -62,7 +62,7 @@ TXT;
 	 * Never throws. A failure to compile must leave the site serving traffic and
 	 * report the problem, not take the site down.
 	 *
-	 * @return array{written: bool, path: string, problems: list<string>}
+	 * @return array{written: bool, path: string, problems: list<string>, lint?: list<array{status: string, title: string, detail: string}>, lint_new?: list<array{status: string, title: string, detail: string}>}
 	 */
 	public function rebuild(): array {
 		$paths = Plugin::instance()->paths();
@@ -121,7 +121,17 @@ TXT;
 			);
 		}
 
-		$this->record_meta( $compiler, $problems, $compiled, $yaml );
+		/*
+		 * The library's lint over the file just written (#72), and which of
+		 * its findings this rebuild introduced. Nothing is new on the first
+		 * lint a site has, so an upgrade does not report every warning a site
+		 * already had as though its last save caused it.
+		 */
+		$previous = get_option( self::META_OPTION, array() );
+		$previous = is_array( $previous ) && is_array( $previous['lint'] ?? null ) ? $previous['lint'] : null;
+		$lint     = Config_Lint::file( $path );
+
+		$this->record_meta( $compiler, $problems, $compiled, $yaml, $lint );
 		$this->write_runtime( $compiler->runtime() );
 
 		/**
@@ -136,6 +146,8 @@ TXT;
 			'written'  => true,
 			'path'     => $path,
 			'problems' => $problems,
+			'lint'     => $lint,
+			'lint_new' => null === $previous ? array() : Config_Lint::introduced( $previous, $lint ),
 		);
 	}
 
@@ -216,12 +228,13 @@ TXT;
 	/**
 	 * Record a compile whose file was written.
 	 *
-	 * @param Config_Compiler      $compiler The compile.
-	 * @param list<string>         $problems Problems encountered.
-	 * @param array<string, mixed> $compiled What was written, advanced YAML included.
-	 * @param string               $yaml     The file's contents, exactly as written.
+	 * @param Config_Compiler                                            $compiler The compile.
+	 * @param list<string>                                               $problems Problems encountered.
+	 * @param array<string, mixed>                                       $compiled What was written, advanced YAML included.
+	 * @param string                                                     $yaml     The file's contents, exactly as written.
+	 * @param list<array{status: string, title: string, detail: string}> $lint The library's lint of the file.
 	 */
-	private function record_meta( Config_Compiler $compiler, array $problems, array $compiled = array(), string $yaml = '' ): void {
+	private function record_meta( Config_Compiler $compiler, array $problems, array $compiled = array(), string $yaml = '', array $lint = array() ): void {
 		$connection_paths = $compiler->connection_paths();
 		$redis_auth_paths = $compiler->redis_auth_paths();
 
@@ -252,6 +265,9 @@ TXT;
 				'verify_cache_paths' => $compiler->verify_cache_paths(),
 				'written'            => true,
 				'problems'           => $problems,
+
+				// The library's lint of this file. See rebuild().
+				'lint'               => $lint,
 				'compiled_at'        => time(),
 				'plugin_version'     => BASIC_FIREWALL_VERSION,
 
