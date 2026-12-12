@@ -30,6 +30,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - **Requires and bundles kanopi/firewall 2.39.0** (from 2.38.0) (#74).
 
+### Added
+
+- **Log screen: Outcome column and filter** (#82). Each verdict's outcome
+  (`blocked`, `challenged`, `would block`, …), from the log table's new
+  `outcome` column, or from `context` for rows written before it was added.
+  The filter offers the library's own values, and works on an unmigrated
+  table too.
+
 ## [1.0.0-rc.9]
 
 **Ninth release candidate for 1.0.0.** Published as a GitHub pre-release, so

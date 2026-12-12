@@ -89,6 +89,7 @@ final class Log_Screen extends Screen {
 		foreach ( array(
 			'when'    => __( 'When', 'basic-firewall' ),
 			'level'   => __( 'Level', 'basic-firewall' ),
+			'outcome' => __( 'Outcome', 'basic-firewall' ),
 			'rule'    => __( 'Rule', 'basic-firewall' ),
 			'client'  => __( 'Client', 'basic-firewall' ),
 			'request' => __( 'Request', 'basic-firewall' ),
@@ -126,6 +127,13 @@ final class Log_Screen extends Screen {
 			'<td class="column-level"><span class="bfw-level bfw-level--%s">%s</span></td>',
 			esc_attr( strtolower( (string) $entry['level'] ) ),
 			esc_html( (string) $entry['level'] )
+		);
+
+		printf(
+			'<td class="column-outcome">%s</td>',
+			'' !== (string) $entry['outcome']
+				? '<span class="bfw-outcome bfw-outcome--' . esc_attr( (string) $entry['outcome'] ) . '">' . esc_html( self::outcome_label( (string) $entry['outcome'] ) ) . '</span>'
+				: '<span class="description" aria-label="' . esc_attr__( 'none', 'basic-firewall' ) . '">—</span>'
 		);
 
 		printf(
@@ -236,8 +244,10 @@ final class Log_Screen extends Screen {
 		$level       = $this->query( 'level' );
 		$since       = $this->query( 'since' );
 		$enforcement = $this->query( 'enforcement' );
+		$outcome     = $this->query( 'outcome' );
 
 		return array(
+			'outcome'     => in_array( $outcome, $reader->outcomes(), true ) ? $outcome : '',
 			// Checked against what is actually in the log, so a crafted value
 			// asks for nothing rather than for everything.
 			'rule'        => in_array( $rule, $reader->rules(), true ) ? $rule : '',
@@ -336,11 +346,28 @@ final class Log_Screen extends Screen {
 
 		echo ' ' . wp_kses( self::select( 'enforcement', $options, (string) $filters['enforcement'] ), self::allowed_control_html() );
 
+		/*
+		 * What the firewall did, from kanopi/firewall 2.39.0 (#490). Finer than
+		 * observed or enforced: blocked against challenged, and the would-be
+		 * verdicts of log mode. Rows from before 2.39.0 carry none.
+		 */
+		$outcomes = $reader->outcomes();
+
+		if ( array() !== $outcomes ) {
+			$options = array( '' => __( 'Any outcome', 'basic-firewall' ) );
+
+			foreach ( $outcomes as $outcome ) {
+				$options[ $outcome ] = self::outcome_label( $outcome );
+			}
+
+			echo ' ' . wp_kses( self::select( 'outcome', $options, (string) $filters['outcome'] ), self::allowed_control_html() );
+		}
+
 		echo ' ';
 
 		submit_button( __( 'Filter', 'basic-firewall' ), 'secondary', '', false );
 
-		if ( '' !== (string) $filters['rule'] || '' !== (string) $filters['level'] || 0 !== (int) $filters['since'] || '' !== (string) $filters['enforcement'] ) {
+		if ( '' !== (string) $filters['rule'] || '' !== (string) $filters['level'] || 0 !== (int) $filters['since'] || '' !== (string) $filters['enforcement'] || '' !== (string) $filters['outcome'] ) {
 			printf(
 				' <a href="%s">%s</a>',
 				esc_url( Admin::url( $this->slug() ) ),
@@ -349,5 +376,18 @@ final class Log_Screen extends Screen {
 		}
 
 		echo '</form>';
+	}
+
+	/**
+	 * An outcome as words: `would_block` as "would block".
+	 *
+	 * The library's values are already plain English, so they are shown as
+	 * they are rather than translated into a second vocabulary that would
+	 * have to be kept in step with it.
+	 *
+	 * @param string $outcome The library's value.
+	 */
+	private static function outcome_label( string $outcome ): string {
+		return str_replace( '_', ' ', $outcome );
 	}
 }

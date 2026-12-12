@@ -2238,6 +2238,17 @@ blocked the most clients this week, whether a rule has matched anything at all
 since it was added, what the firewall did to an address before its owner
 complained.
 
+The **Log** screen shows each verdict's **Outcome** (`blocked`, `challenged`,
+`would block`, `observed`, …) and filters on it. The values are the library's
+own, from kanopi/firewall 2.39.0
+([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)), so it
+can tell a block from a challenge, and either from what log mode only would
+have done. The outcome comes from the table's `outcome` column, or, for a row
+written while the table lacked it, from `context`, where the library puts it
+instead. Rows from before 2.39.0 carry none and show a dash. The *Observed
+only* / *Enforced only* filter still works from the message, so it covers
+those rows too.
+
 ### Keeping the table small
 
 **Keep history for** sets how many days of rows a database handler keeps. Old
