@@ -9,6 +9,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### What changes on upgrade
 
+- **A site with the `storage-pantheon` preset on moves to database storage
+  with WordPress's connection** (#86), with its blocks and offense history
+  copied across. Drop `firewall_storage` and `firewall_offenses` afterwards.
 - **The math challenge no longer puts its answer in the page**
   ([kanopi/firewall#487](https://github.com/kanopi/firewall/issues/487)). The
   hidden state carries only an HMAC of the answer, so a script can no longer
@@ -106,6 +109,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **A vanished preset is reported** instead of silently dropped, and Site
   Health is critical when the compiled file includes a file that isn't there
   (#81).
+- **The `storage-pantheon` preset no longer replaces the Storage screen's block
+  list unseen** (#86). It is no longer offered, nor is any preset that sets
+  only keys a screen owns. A site that had it on is moved to database storage
+  with WordPress's connection (upgrade routine 15), and the blocks still in
+  force and the offense history are copied from the preset's
+  `firewall_storage` and `firewall_offenses` tables, so none stop applying.
+  The old tables are left in place, and the Storage screen says so until they
+  are dropped.
 
 ### Added
 

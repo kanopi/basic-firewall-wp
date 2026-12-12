@@ -34,8 +34,11 @@ final class Blocked_Clients {
 
 	/**
 	 * Build the storage backend the firewall is actually using.
+	 *
+	 * Public for Storage_Preset_Conversion, which creates its tables before
+	 * copying a block list into them.
 	 */
-	private function storage(): ?StorageInterface {
+	public function storage(): ?StorageInterface {
 		if ( null !== $this->storage ) {
 			return $this->storage;
 		}

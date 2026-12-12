@@ -2002,9 +2002,9 @@ this site* with that reason, and the compiler refuses it with the same reason
 recorded as a problem if it arrives some other way — an imported document, or a
 hand-edited option.
 
-### Retired and challenge-only presets are withheld
+### Retired, challenge-only and storage-only presets are withheld
 
-Two more presets the library ships are withheld the same way, listed under
+More presets the library ships are withheld the same way, listed under
 *Not available on this site* with the reason and refused by the compiler:
 
 - **A retired preset**: any whose file says `retired:` at the top, as
@@ -2019,6 +2019,19 @@ Two more presets the library ships are withheld the same way, listed under
   cookie name. An included file overrides the file that includes it, so the
   preset would replace the screen's values while the screen kept showing its
   own.
+- **A preset that only sets storage**, such as `storage-pantheon.yml`, and the
+  same for any preset that sets nothing but keys a screen owns (`challenge`,
+  `storage`, `logger`, `global`). `storage-pantheon` replaced the Storage
+  screen's block list while the Storage screen, Site Health and **Blocked
+  clients** kept describing the screen's (#86). Its block list is a database
+  table reached through Pantheon's `PRESSFLOW_SETTINGS`, which on a Pantheon
+  WordPress site is WordPress's own database, so the Storage screen's
+  equivalent is **Database** storage with **Reuse WordPress's credentials**.
+  A site that had it enabled is moved there on upgrade: the preset is turned
+  off, and the blocks still in force and the offense history are copied from
+  its tables (`firewall_storage`, `firewall_offenses`) into the Storage
+  screen's, so no block stops applying. The old tables are left in place, and
+  the Storage screen says so until they are dropped.
 
 Every other preset is unaffected.
 
