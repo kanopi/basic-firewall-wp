@@ -93,6 +93,11 @@ final class Challenge_Screen extends Screen {
 
 		$options = $this->posted_array( 'options' );
 
+		$all['challenge']['provider_options']['math']['max_attempts'] = max(
+			1,
+			min( Library_Map::MATH_ATTEMPTS_MAX, (int) ( $options['math']['max_attempts'] ?? Library_Map::MATH_ATTEMPTS_DEFAULT ) )
+		);
+
 		foreach ( array( 'altcha', 'turnstile', 'recaptcha' ) as $name ) {
 			$incoming = (array) ( $options[ $name ] ?? array() );
 
@@ -344,17 +349,35 @@ final class Challenge_Screen extends Screen {
 	 * @param string $provider Chosen provider.
 	 */
 	private function render_provider_options( string $provider ): void {
+		$settings = $this->plugin()->settings();
+		$options  = (array) $settings->get( 'challenge.provider_options.' . $provider, array() );
+
 		if ( 'math' === $provider ) {
+			printf( '<h2>%s</h2>', esc_html( Library_Map::CHALLENGE_PROVIDERS['math'] ) );
+
+			echo '<table class="form-table" role="presentation"><tbody>';
+
+			$this->row(
+				__( 'Answers per question', 'basic-firewall' ),
+				self::text(
+					'options[math][max_attempts]',
+					(string) ( $options['max_attempts'] ?? Library_Map::MATH_ATTEMPTS_DEFAULT ),
+					'number',
+					'min="1" max="' . Library_Map::MATH_ATTEMPTS_MAX . '"'
+				),
+				/* translators: %d: the most answers allowed. */
+				sprintf( __( 'How many answers one question takes before it is refused, from 1 to %d. The sums have only a handful of possible answers, so this is what stops a script trying them all. A visitor who runs out is given a new question. Each question can be solved once.', 'basic-firewall' ), Library_Map::MATH_ATTEMPTS_MAX )
+			);
+
+			echo '</tbody></table>';
+
 			printf(
 				'<p class="description">%s</p>',
-				esc_html__( 'The arithmetic challenge has nothing to configure: one addition, no JavaScript, no external script, no account. The answer is no longer in the page, but the question is, so a script that reads the page and adds two numbers passes. It keeps out clients that do not try, and that is all. ALTCHA costs a bot real work.', 'basic-firewall' )
+				esc_html__( 'The answer is not in the page, but the question is, so a script that reads the page and adds two numbers passes. It keeps out clients that do not try, and that is all. ALTCHA costs a bot real work.', 'basic-firewall' )
 			);
 
 			return;
 		}
-
-		$settings = $this->plugin()->settings();
-		$options  = (array) $settings->get( 'challenge.provider_options.' . $provider, array() );
 
 		printf( '<h2>%s</h2>', esc_html( Library_Map::CHALLENGE_PROVIDERS[ $provider ] ?? $provider ) );
 
