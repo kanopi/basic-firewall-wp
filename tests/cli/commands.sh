@@ -220,6 +220,22 @@ expect fail 'export refuses a rule that does not exist' 'no rule with the identi
 expect ok 'import previews without changing anything' 'nothing was changed' \
 	import "$EXPORT_FILE" --dry-run
 
+# A stale document switching enforcement off (#73): the same document with the
+# mode flipped. The preview names the change, and the import refuses it, even
+# with --yes, unless --accept-mode-change agrees to it by name.
+readonly MODE_FILE="$TMP/bfw-cli-mode.yml"
+
+if grep -q '^      mode: block$' "$EXPORT_FILE"; then
+	sed 's/^      mode: block$/      mode: log/' "$EXPORT_FILE" > "$MODE_FILE"
+else
+	sed 's/^      mode: [a-z]*$/      mode: block/' "$EXPORT_FILE" > "$MODE_FILE"
+fi
+
+expect ok 'import --dry-run names a mode change' 'changes the mode from' \
+	import "$MODE_FILE" --dry-run
+expect fail 'import refuses a mode change even with --yes' 'accept-mode-change' \
+	import "$MODE_FILE" --yes
+
 printf '\nwp-cli: destructive commands refuse without --yes\n'
 
 # The one that has actually gone wrong. WP_CLI::confirm() calls halt(0) when it

@@ -213,8 +213,10 @@ printf '\npackage: a rule, and a request it refuses\n'
 # firewall doing nothing.
 expect_http '!403' 'the smoke path is not refused before the rule exists' "$BLOCKED_PATH" || bail
 
+# The fixture switches a fresh site from log to block mode on purpose, which
+# an import refuses unless agreed to by name (#73).
 expect_wp ok 'a block rule imports and compiles' 'Imported and recompiled' \
-	basic-firewall import "$FIXTURE" --yes || bail
+	basic-firewall import "$FIXTURE" --yes --accept-mode-change || bail
 expect_wp ok 'the rule is in the rule set' 'package_smoke_block_path' basic-firewall rules || bail
 
 # Control first. See the header: after the block, this address is on the block
