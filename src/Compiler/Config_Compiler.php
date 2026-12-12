@@ -1744,6 +1744,15 @@ final class Config_Compiler {
 			$options['timeout'] = max( 1, min( Library_Map::CHALLENGE_TIMEOUT_MAX, (int) $options['timeout'] ) );
 		}
 
+		/*
+		 * The arithmetic challenge's answer limit (library 2.40.0). The library
+		 * refuses to start unless it is a whole number from 1 to 20, so a
+		 * value from an import or an older build is written as one.
+		 */
+		if ( isset( $options['max_attempts'] ) ) {
+			$options['max_attempts'] = max( 1, min( Library_Map::MATH_ATTEMPTS_MAX, (int) $options['max_attempts'] ) );
+		}
+
 		return $options;
 	}
 
