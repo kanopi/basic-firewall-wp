@@ -36,6 +36,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   handler at the default level now records them: a line or a row per challenge
   page served. Check the level of an `error_log` handler, or of an alerting
   handler set in the Advanced YAML. The Logging screen and README say so (#79).
+- **A preset include that names a missing file stops the firewall starting**
+  while **Report a configuration that fails to load** is on, where it used to
+  start without that file's rules
+  ([kanopi/firewall#516](https://github.com/kanopi/firewall/issues/516)). The
+  first compile after upgrading writes portable paths, which avoids it.
 - **Concurrent writers of one block or one spent challenge solution no longer
   both win**
   ([kanopi/firewall#486](https://github.com/kanopi/firewall/issues/486)).
@@ -67,6 +72,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   plugin ships `altcha@2.3.0`'s `dist/altcha.js` (MIT) and compiles it, with
   its integrity digest, whenever the Challenge screen names no widget URL.
   The Challenge screen's provider copy now says what each one stops.
+- **Presets compile as `{presets_dir}/<name>.yml`**, not absolute paths, so a
+  compiled file copied between environments still loads (#81). From
+  kanopi/firewall 2.39.0 a missing include stops the firewall starting while
+  **Report a configuration that fails to load** is on (kanopi/firewall#516).
 
 ### Added
 
@@ -94,6 +103,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the challenge provider and the pass cookie name, and an include overrides the
   file that includes it, so it would have replaced the Challenge screen's
   values without the screen showing it.
+- **A vanished preset is reported** instead of silently dropped, and Site
+  Health is critical when the compiled file includes a file that isn't there
+  (#81).
 
 ### Added
 
