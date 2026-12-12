@@ -118,6 +118,44 @@ final class PassCookieTest extends TestCase {
 	}
 
 	/**
+	 * The pass cookie path, normalised as the library normalises it (2.40.0).
+	 */
+	public function test_the_cookie_path(): void {
+		$cases = array(
+			''           => '/',
+			'/'          => '/',
+			' /search/ ' => '/search',
+			'/search'    => '/search',
+			'search'     => '/',
+			'/a b'       => '/',
+			'/a;Secure'  => '/',
+			'/a,b'       => '/',
+		);
+
+		foreach ( $cases as $stored => $expected ) {
+			$this->assertSame( $expected, Pass_Cookie::path( (string) $stored ), 'stored "' . $stored . '"' );
+		}
+
+		$this->assertTrue( Pass_Cookie::is_valid_path( '/search' ) );
+		$this->assertFalse( Pass_Cookie::is_valid_path( "/a\tb" ) );
+	}
+
+	/**
+	 * A solve scopes the pass and the marker to the library's path.
+	 */
+	public function test_a_solve_scopes_both_cookies_to_the_path(): void {
+		$cookies = Outcome_Responder::solved_cookies( 'the-token', self::NAME, true, '/search' );
+
+		$this->assertSame( '/search', $cookies[0]['options']['path'] );
+		$this->assertSame( '/search', $cookies[1]['options']['path'] );
+
+		$cookies = Outcome_Responder::solved_cookies( 'the-token', self::NAME, true );
+
+		$this->assertSame( '/', $cookies[0]['options']['path'] );
+		$this->assertSame( '/', $cookies[1]['options']['path'] );
+	}
+
+	/**
 	 * The responder's copy of the marker's lifetime is the marker's own.
 	 */
 	public function test_the_marker_lifetime_is_stated_once(): void {

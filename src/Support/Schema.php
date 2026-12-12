@@ -775,6 +775,11 @@ final class Schema {
 					'label'   => 'Pass token cookie name',
 					'default' => 'bfw_pass',
 				),
+				'cookie_path'      => array(
+					'type'    => 'string',
+					'label'   => 'Path the pass token cookie is sent under',
+					'default' => '/',
+				),
 				'header_name'      => array(
 					'type'    => 'string',
 					'label'   => 'Pass token header name',

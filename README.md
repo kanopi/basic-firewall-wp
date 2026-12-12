@@ -1064,6 +1064,20 @@ the compiled file, so a name set in the Advanced YAML is checked too. The first
 compile after upgrading renames the default on Pantheon. No pass is lost,
 because none could have come back. Off Pantheon, nothing changes.
 
+The prefix that lets the pass through also splits the cache. Pantheon keys its
+cache on each `STYXKEY_` cookie's value, and a pass is different for every
+visitor, so with the cookie sent to the whole site a visitor who has passed a
+challenge misses the cache on every page until the pass expires
+([kanopi/firewall#514](https://github.com/kanopi/firewall/issues/514)). From
+`kanopi/firewall` 2.40.0, **Pass token cookie path** on the Challenge screen
+(`challenge.cookie_path`) scopes the pass, and its marker, to where your
+challenge rules are, such as `/search`. Pages outside it stay cached. It must
+cover every challenged page. A pass earned on a page outside it is set for the
+whole site instead, with a warning in the log, so nobody is challenged in a
+loop. On Pantheon, the pass cookie check in Site Health recommends a path while
+it is `/`. The default stays `/`, the behaviour before 2.40.0. A shorter pass
+lifetime is the other way to narrow the window.
+
 The library's `challenge.notice`, a fixed line shown on every challenge page
 ("Having trouble? Email help@example.com."), has no field on the Challenge
 screen yet; set it in the Advanced YAML if you want one.

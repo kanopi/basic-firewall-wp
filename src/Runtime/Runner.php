@@ -228,7 +228,7 @@ final class Runner {
 			 * it is told. It is given the pass cookie's name so it can tell a
 			 * challenged visitor their pass did not come back (#46).
 			 */
-			$firewall = Firewall::create( array( $compiled ), $this->overrides(), new Decision_Dispatcher( Plugin::instance()->compiled()->pass_cookie() ) );
+			$firewall = Firewall::create( array( $compiled ), $this->overrides(), new Decision_Dispatcher( Plugin::instance()->compiled()->pass_cookie(), Plugin::instance()->compiled()->pass_path() ) );
 		} catch ( \Throwable $e ) {
 			/*
 			 * With require_config on, the library refuses to start rather than

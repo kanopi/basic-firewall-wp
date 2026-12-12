@@ -44,6 +44,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   fixes 2.39.0's atomic `add()` on PostgreSQL and MySQL; nothing to do.
 - **Challenge screen: Answers per question** for the arithmetic challenge,
   default 3 (#74).
+- **Challenge screen: Pass token cookie path** (`challenge.cookie_path`,
+  kanopi/firewall 2.40.0, #78). Scopes the pass cookie and its marker to where
+  the challenge rules are, so on Pantheon, where the CDN keys its cache on
+  `STYXKEY_` cookies, a visitor who passed a challenge no longer misses the
+  cache on every other page
+  ([kanopi/firewall#514](https://github.com/kanopi/firewall/issues/514)). The
+  runner sets the pass under the library's path in exception mode, and Site
+  Health recommends a path on Pantheon while it is `/`. The default, `/`,
+  changes nothing.
 
 ### Fixed
 

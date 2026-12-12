@@ -78,6 +78,38 @@ final class Pass_Cookie {
 	}
 
 	/**
+	 * Is this usable as the pass cookie's path?
+	 *
+	 * The library's own test (`Firewall::challengeCookiePath()`, 2.40.0): a
+	 * path starting with `/`, with no whitespace, commas or semicolons. It
+	 * refuses to start with anything else.
+	 *
+	 * @param string $path Cookie path.
+	 */
+	public static function is_valid_path( string $path ): bool {
+		return 0 === strpos( $path, '/' ) && false === strpbrk( $path, ",; \t\r\n\v\f" );
+	}
+
+	/**
+	 * The path the pass cookie is scoped to: `challenge.cookie_path`.
+	 *
+	 * Trimmed, with a trailing slash dropped as the library drops it. Empty
+	 * or unusable -- only possible through an import or WP-CLI, since the
+	 * screen refuses both -- is `/`, the whole site, as before 2.40.0.
+	 *
+	 * @param string $stored The stored `challenge.cookie_path`.
+	 */
+	public static function path( string $stored ): string {
+		$stored = trim( $stored );
+
+		if ( '' === $stored || '/' === $stored || ! self::is_valid_path( $stored ) ) {
+			return '/';
+		}
+
+		return rtrim( $stored, '/' );
+	}
+
+	/**
 	 * The cookie name the firewall issues and reads.
 	 *
 	 * The stored name, trimmed. Empty or unusable -- only possible through an
@@ -161,10 +193,11 @@ final class Pass_Cookie {
 	 * @param string   $pass_cookie The pass cookie's name.
 	 * @param bool     $secure      Whether the request arrived over HTTPS.
 	 * @param int|null $now         The time of the solve; now when null.
+	 * @param string   $path        The pass cookie's path, which the marker shares.
 	 *
 	 * @return array{name: string, value: string, options: array<string, mixed>}
 	 */
-	public static function marker_cookie( string $pass_cookie, bool $secure, ?int $now = null ): array {
+	public static function marker_cookie( string $pass_cookie, bool $secure, ?int $now = null, string $path = '/' ): array {
 		$now = $now ?? time();
 
 		return array(
@@ -172,7 +205,14 @@ final class Pass_Cookie {
 			'value'   => (string) $now,
 			'options' => array(
 				'expires'  => $now + self::MARKER_TTL,
-				'path'     => '/',
+
+				/*
+				 * Beside the pass. The marker carries the pass's name, so on
+				 * Pantheon it is a STYXKEY_ cookie too, and one sent with every
+				 * page would split the CDN's cache the way the pass does
+				 * (kanopi/firewall#514).
+				 */
+				'path'     => $path,
 				'httponly' => true,
 				'secure'   => $secure,
 				'samesite' => 'Lax',

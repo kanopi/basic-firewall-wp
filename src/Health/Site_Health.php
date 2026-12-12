@@ -2402,13 +2402,41 @@ final class Site_Health {
 			);
 		}
 
+		/*
+		 * Forwarded, and so part of the CDN's cache key (kanopi/firewall#514):
+		 * a pass is different for every visitor, so one sent with every page
+		 * gives each visitor who passed their own copy of the site. Not
+		 * critical -- every page still works -- but it costs the caching the
+		 * challenge was likely turned on to protect.
+		 */
+		$path = is_string( $challenge['cookie_path'] ?? null ) ? $challenge['cookie_path'] : '/';
+
+		if ( '/' === $path ) {
+			return self::recommended(
+				__( 'The challenge pass cookie is sent with every page, which splits Pantheon\'s cache', 'basic-firewall' ),
+				esc_html(
+					sprintf(
+						/* translators: %s: cookie name. */
+						__( 'Pantheon\'s CDN keys its cache on STYXKEY_ cookies such as %s, and every visitor\'s pass is different. So a visitor who has passed a challenge misses the cache on every page until the pass expires. If your challenge rules cover only part of the site, set the pass cookie path on the Challenge screen to that part, such as /search, and other pages stay cached. A shorter pass lifetime also shortens the window.', 'basic-firewall' ),
+						$name
+					)
+				),
+				sprintf(
+					'<p><a href="%s" class="button">%s</a></p>',
+					esc_url( Admin::url( 'basic-firewall-challenge' ) ),
+					esc_html__( 'Open the Challenge screen', 'basic-firewall' )
+				)
+			);
+		}
+
 		return self::ok(
 			__( 'The challenge pass cookie reaches PHP on Pantheon', 'basic-firewall' ),
 			esc_html(
 				sprintf(
-					/* translators: %s: cookie name. */
-					__( '%s starts with STYXKEY_, which Pantheon\'s CDN forwards.', 'basic-firewall' ),
-					$name
+					/* translators: 1: cookie name, 2: cookie path. */
+					__( '%1$s starts with STYXKEY_, which Pantheon\'s CDN forwards, and is sent only under %2$s, so pages outside it stay cached.', 'basic-firewall' ),
+					$name,
+					$path
 				)
 			)
 		);
