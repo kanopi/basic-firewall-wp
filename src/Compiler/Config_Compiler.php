@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanopi\BasicFirewall\Compiler;
 
 use Kanopi\BasicFirewall\Cache\Cache_Backend;
+use Kanopi\BasicFirewall\Challenge\Altcha_Widget;
 use Kanopi\BasicFirewall\Challenge\Pass_Cookie;
 use Kanopi\BasicFirewall\Database_Credentials;
 use Kanopi\BasicFirewall\Library_Capabilities;
@@ -1552,27 +1553,27 @@ final class Config_Compiler {
 	 * @return array<string, mixed>
 	 */
 	private function compile_challenge( array $challenge, array $rules, array $pages = array() ): array {
-		$provider = (string) ( $challenge['provider'] ?? 'math' );
+		$provider = (string) ( $challenge['provider'] ?? 'altcha' );
 
 		/*
 		 * The same refusal as drop_unbuildable_challenges(), for the default.
 		 * The Challenge screen will not save a remote provider without its
 		 * keys, but an import or WP-CLI can. Every challenge rule that names no
 		 * provider of its own uses this one, so the choice is between the
-		 * firewall not starting at all and challenging with arithmetic until
-		 * somebody adds the keys -- and it says so.
+		 * firewall not starting at all and challenging with ALTCHA, which
+		 * needs no keys, until somebody adds them -- and it says so.
 		 */
 		$problem = self::challenge_provider_problem( $provider, $challenge );
 
 		if ( null !== $problem ) {
 			$this->problems[] = sprintf(
 				/* translators: 1: provider name, 2: what is wrong with it. */
-				__( 'The challenge provider is %1$s, %2$s The arithmetic challenge is used instead, because the firewall refuses to start with a provider it cannot build.', 'basic-firewall' ),
+				__( 'The challenge provider is %1$s, %2$s ALTCHA is used instead, because the firewall refuses to start with a provider it cannot build.', 'basic-firewall' ),
 				$provider,
 				$problem
 			);
 
-			$provider = 'math';
+			$provider = 'altcha';
 		}
 
 		$compiled = array(
@@ -1667,6 +1668,18 @@ final class Config_Compiler {
 
 		foreach ( array_unique( $providers ) as $name ) {
 			$options = self::provider_options( (array) ( $challenge['provider_options'][ $name ] ?? array() ) );
+
+			/*
+			 * ALTCHA's widget from this plugin's own copy unless the screen
+			 * names another (#80). Left to the library, it loads from jsDelivr:
+			 * a third party on every challenge page, for the provider this
+			 * plugin now defaults to. A digest typed for a URL of the admin's
+			 * own is never carried over to the bundled file, or the other way.
+			 */
+			if ( 'altcha' === $name && '' === trim( (string) ( $options['widget_src'] ?? '' ) ) && Altcha_Widget::available() ) {
+				$options['widget_src']       = Altcha_Widget::url();
+				$options['widget_integrity'] = Altcha_Widget::integrity();
+			}
 
 			if ( array() !== $options ) {
 				$provider_options[ $name ] = $options;

@@ -1020,6 +1020,40 @@ A whole HTML template of your own (`block_page.template`) and a page per rule
 Advanced YAML can set them; see the library's
 [Block and lockdown pages](https://github.com/kanopi/firewall/blob/2.x/docs/configuration/global.md#block-and-lockdown-pages).
 
+### Challenge providers
+
+The Challenge screen's **Provider** is the challenge a rule set to `challenge`
+serves, unless the rule names its own.
+
+| Provider | What the visitor does | Runs |
+|---|---|---|
+| **ALTCHA** (the default) | Nothing to solve: the browser does a small proof of work, 50–150 ms on a typical device. Needs JavaScript. Each solution works once. | On this site. The widget is the plugin's own copy (below). |
+| **Arithmetic** | Adds two numbers. No JavaScript. | On this site. |
+| **Turnstile** | Usually nothing. | Verified by Cloudflare: an account, keys, and an outbound request while the visitor waits. |
+| **reCAPTCHA** | The checkbox (v2), or nothing (v3). | Verified by Google, likewise. |
+
+**ALTCHA is the default from schema 14** (#80). Arithmetic used to be. Since
+kanopi/firewall 2.39.0 its answer is no longer in the page
+([kanopi/firewall#487](https://github.com/kanopi/firewall/issues/487)), but the
+question is, so a script that reads the page and adds two numbers passes, and
+the library's linter warns on every rule it answers. It keeps out clients that
+don't try, and nothing more. A site already using arithmetic keeps it on
+upgrade (upgrade routine 14 pins it if the stored settings name no provider),
+and can switch on the Challenge screen.
+
+**ALTCHA's widget is bundled.** Left to itself, the library loads the widget
+from jsDelivr, which would put a third-party script, and a request carrying
+each challenged visitor's address, on every challenge page. The plugin ships
+`dist/altcha.js` from the `altcha` npm package at the version the library pins
+(`assets/vendor/altcha/`, MIT licence) and compiles a root-relative
+`widget_src` pointing at it, with its Subresource Integrity digest worked out
+from the file, whenever the Challenge screen's **Widget script URL** is empty.
+Enter a URL there to serve the widget from somewhere else; the digest field
+then applies to that URL only. `AltchaWidgetTest` fails when a library upgrade
+pins a different widget version, so the copy is replaced in the same pull
+request. A remote provider saved without its keys (possible through import or
+WP-CLI) now falls back to ALTCHA, not arithmetic.
+
 ### The pass cookie's name
 
 A solved challenge is remembered in a cookie, `bfw_pass` by default. Its name
