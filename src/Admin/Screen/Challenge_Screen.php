@@ -59,6 +59,7 @@ final class Challenge_Screen extends Screen {
 		$all['challenge']['provider']    = $provider;
 		$all['challenge']['path']        = $this->posted( 'path' );
 		$all['challenge']['cookie_name'] = $this->posted( 'cookie_name' );
+		$all['challenge']['cookie_path'] = '' === $this->posted( 'cookie_path' ) ? '/' : $this->posted( 'cookie_path' );
 		$all['challenge']['header_name'] = $this->posted( 'header_name' );
 		$all['challenge']['audience']    = $this->posted( 'audience' );
 		$all['challenge']['ttl']         = (int) $this->posted( 'ttl', '3600' );
@@ -132,6 +133,16 @@ final class Challenge_Screen extends Screen {
 			$this->redirect( $this->slug() );
 		}
 
+		// The library refuses to start with a path a browser cannot use.
+		if ( ! Pass_Cookie::is_valid_path( (string) $all['challenge']['cookie_path'] ) ) {
+			Notices::add(
+				__( 'The pass cookie path must start with / and have no spaces, commas or semicolons, such as /search. Leave it as / for the whole site. Nothing was saved.', 'basic-firewall' ),
+				'error'
+			);
+
+			$this->redirect( $this->slug() );
+		}
+
 		/*
 		 * A remote provider without both keys is refused at save time rather
 		 * than at request time. The library raises during startup, this plugin
@@ -149,6 +160,18 @@ final class Challenge_Screen extends Screen {
 
 				$this->redirect( $this->slug() );
 			}
+		}
+
+		// Saved, because it is a valid name and the admin may know better, but said plainly.
+		if ( Pass_Cookie::stripped_on_this_host( Pass_Cookie::name( (string) $all['challenge']['cookie_name'] ) ) ) {
+			Notices::add(
+				sprintf(
+					/* translators: %s: a cookie name that works on Pantheon. */
+					esc_html__( 'This site is on Pantheon, whose CDN strips cookies whose names do not start with STYXKEY_. A visitor who solves a challenge will not send this pass cookie back, and will be challenged again on every request. Use a name starting STYXKEY_, such as %s.', 'basic-firewall' ),
+					'<code>' . esc_html( Pass_Cookie::PANTHEON_PREFIX . Pass_Cookie::DEFAULT_NAME ) . '</code>'
+				),
+				'warning'
+			);
 		}
 
 		$problems = $settings->replace( $all );
@@ -205,8 +228,21 @@ final class Challenge_Screen extends Screen {
 
 		$this->row(
 			__( 'Pass token cookie', 'basic-firewall' ),
-			self::text( 'cookie_name', (string) $settings->get( 'challenge.cookie_name', '' ) ),
+			// The name in use, which on Pantheon is the prefixed default when none was chosen.
+			self::text( 'cookie_name', Pass_Cookie::name( (string) $settings->get( 'challenge.cookie_name', '' ) ) ),
 			__( 'The cookie a solved challenge is remembered in. Some hosts and edge caches only pass on cookies whose names match their own rules; if visitors are challenged again straight after solving one, set a name your host forwards. Changing it invalidates passes already issued, so each visitor holding one is challenged once more.', 'basic-firewall' )
+			. ( Pass_Cookie::on_pantheon()
+				? ' ' . __( 'This site is on Pantheon, whose CDN strips every cookie whose name does not start with STYXKEY_, so the default here is STYXKEY_bfw_pass.', 'basic-firewall' )
+				: '' )
+		);
+
+		$this->row(
+			__( 'Pass token cookie path', 'basic-firewall' ),
+			self::text( 'cookie_path', Pass_Cookie::path( (string) $settings->get( 'challenge.cookie_path', '/' ) ) ),
+			__( 'Where the browser sends the pass: <code>/</code> for the whole site, or the part of it your challenge rules cover, such as <code>/search</code>. It must cover every challenged page. A pass earned on a page outside it is set for the whole site instead, so nobody is challenged in a loop.', 'basic-firewall' )
+			. ( Pass_Cookie::on_pantheon()
+				? ' ' . __( '<strong>On Pantheon, scope it if you can.</strong> The CDN keys its cache on STYXKEY_ cookies, and a pass is different for every visitor, so with <code>/</code> a visitor who passed a challenge misses the cache on every page until the pass expires.', 'basic-firewall' )
+				: '' )
 		);
 
 		$this->row(

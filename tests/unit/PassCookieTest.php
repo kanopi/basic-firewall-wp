@@ -52,6 +52,34 @@ final class PassCookieTest extends TestCase {
 	}
 
 	/**
+	 * On Pantheon the default is prefixed, and only a STYXKEY_ name is forwarded (#78).
+	 */
+	public function test_the_default_on_pantheon(): void {
+		$this->assertFalse( Pass_Cookie::on_pantheon(), 'PANTHEON_ENVIRONMENT is set where these tests run, so the off-Pantheon cases check nothing.' );
+		$this->assertFalse( Pass_Cookie::stripped_on_this_host( 'my_pass' ), 'A host whose rules are unknown was judged.' );
+
+		putenv( 'PANTHEON_ENVIRONMENT=dev' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- the environment is how Pantheon is detected.
+
+		try {
+			$this->assertTrue( Pass_Cookie::on_pantheon() );
+			$this->assertSame( self::NAME, Pass_Cookie::default_name() );
+			$this->assertSame( self::NAME, Pass_Cookie::name( '' ) );
+			$this->assertSame( self::NAME, Pass_Cookie::name( 'bfw_pass' ), 'The stored default was not prefixed.' );
+			$this->assertSame( self::NAME, Pass_Cookie::name( 'my pass' ) );
+			$this->assertSame( 'my_pass', Pass_Cookie::name( 'my_pass' ), 'A name the admin chose was changed.' );
+			$this->assertSame( self::MARKER, Pass_Cookie::marker_name( Pass_Cookie::name( '' ) ) );
+
+			$this->assertTrue( Pass_Cookie::stripped_on_this_host( 'my_pass' ) );
+			$this->assertTrue( Pass_Cookie::stripped_on_this_host( 'bfw_pass' ) );
+			$this->assertFalse( Pass_Cookie::stripped_on_this_host( 'STYXKEY_anything' ) );
+		} finally {
+			putenv( 'PANTHEON_ENVIRONMENT' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- undoing what the test set.
+		}
+
+		$this->assertSame( 'bfw_pass', Pass_Cookie::name( '' ) );
+	}
+
+	/**
 	 * Valid cookie names are RFC 6265 tokens.
 	 */
 	public function test_valid_names(): void {
@@ -87,6 +115,44 @@ final class PassCookieTest extends TestCase {
 		$this->assertEqualsWithDelta( time(), (int) $cookies[1]['value'], 2 );
 		$this->assertEqualsWithDelta( time() + Outcome_Responder::SOLVED_MARKER_TTL, $cookies[1]['options']['expires'], 2 );
 		$this->assertTrue( $cookies[1]['options']['httponly'] );
+	}
+
+	/**
+	 * The pass cookie path, normalised as the library normalises it (2.40.0).
+	 */
+	public function test_the_cookie_path(): void {
+		$cases = array(
+			''           => '/',
+			'/'          => '/',
+			' /search/ ' => '/search',
+			'/search'    => '/search',
+			'search'     => '/',
+			'/a b'       => '/',
+			'/a;Secure'  => '/',
+			'/a,b'       => '/',
+		);
+
+		foreach ( $cases as $stored => $expected ) {
+			$this->assertSame( $expected, Pass_Cookie::path( (string) $stored ), 'stored "' . $stored . '"' );
+		}
+
+		$this->assertTrue( Pass_Cookie::is_valid_path( '/search' ) );
+		$this->assertFalse( Pass_Cookie::is_valid_path( "/a\tb" ) );
+	}
+
+	/**
+	 * A solve scopes the pass and the marker to the library's path.
+	 */
+	public function test_a_solve_scopes_both_cookies_to_the_path(): void {
+		$cookies = Outcome_Responder::solved_cookies( 'the-token', self::NAME, true, '/search' );
+
+		$this->assertSame( '/search', $cookies[0]['options']['path'] );
+		$this->assertSame( '/search', $cookies[1]['options']['path'] );
+
+		$cookies = Outcome_Responder::solved_cookies( 'the-token', self::NAME, true );
+
+		$this->assertSame( '/', $cookies[0]['options']['path'] );
+		$this->assertSame( '/', $cookies[1]['options']['path'] );
 	}
 
 	/**
