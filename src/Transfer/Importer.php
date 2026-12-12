@@ -681,6 +681,65 @@ final class Importer {
 	}
 
 	/**
+	 * How the import would change what the firewall enforces, or null.
+	 *
+	 * A committed document goes stale: one written while a site was in log
+	 * mode, imported once the site enforces, switches enforcement off, and
+	 * the summary used to say only "Sections changed: global" (#73). So the
+	 * two settings that decide whether anything is enforced -- the mode, and
+	 * the firewall being on at all -- are named, before and after.
+	 *
+	 * @param array<string, mixed> $current Current settings.
+	 * @param array<string, mixed> $result  What the import would produce.
+	 *
+	 * @return array{mode_from: string, mode_to: string, enabled_from: bool, enabled_to: bool}|null
+	 */
+	public static function enforcement_change( array $current, array $result ): ?array {
+		$change = array(
+			'mode_from'    => (string) ( $current['global']['mode'] ?? '' ),
+			'mode_to'      => (string) ( $result['global']['mode'] ?? '' ),
+			'enabled_from' => (bool) ( $current['enabled'] ?? true ),
+			'enabled_to'   => (bool) ( $result['enabled'] ?? true ),
+		);
+
+		if ( $change['mode_from'] === $change['mode_to'] && $change['enabled_from'] === $change['enabled_to'] ) {
+			return null;
+		}
+
+		return $change;
+	}
+
+	/**
+	 * The enforcement change as one line, for the command and the screen.
+	 *
+	 * @param array{mode_from: string, mode_to: string, enabled_from: bool, enabled_to: bool} $change See enforcement_change().
+	 */
+	public static function describe_enforcement_change( array $change ): string {
+		$parts = array();
+
+		if ( $change['enabled_from'] !== $change['enabled_to'] ) {
+			$parts[] = $change['enabled_to']
+				? __( 'turns the firewall on', 'basic-firewall' )
+				: __( 'turns the firewall off, so nothing is enforced', 'basic-firewall' );
+		}
+
+		if ( $change['mode_from'] !== $change['mode_to'] ) {
+			$parts[] = sprintf(
+				/* translators: 1: current mode, 2: the document's mode. */
+				__( 'changes the mode from %1$s to %2$s', 'basic-firewall' ),
+				$change['mode_from'],
+				$change['mode_to']
+			);
+		}
+
+		return sprintf(
+			/* translators: %s: what changes, such as "changes the mode from block to log". */
+			__( 'This import %s.', 'basic-firewall' ),
+			implode( __( ' and ', 'basic-firewall' ), $parts )
+		);
+	}
+
+	/**
 	 * Describe what an import would change.
 	 *
 	 * @param array<string, mixed> $current  Current settings.
@@ -733,6 +792,7 @@ final class Importer {
 			'rules_overwritten'    => array_values( array_intersect( $incoming_ids, $current_ids ) ),
 			'rules_removed'        => array_values( array_diff( $current_ids, $result_ids ) ),
 			'sections_changed'     => $sections,
+			'enforcement_change'   => self::enforcement_change( $current, $result ),
 			'credentials_withheld' => $this->withheld,
 			'settings_dropped'     => $this->dropped,
 

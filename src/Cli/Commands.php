@@ -41,6 +41,7 @@ final class Commands {
 	 */
 	public static function register(): void {
 		WP_CLI::add_command( 'basic-firewall', self::class );
+		Log_Command::register();
 	}
 
 	/**
@@ -1251,11 +1252,16 @@ final class Commands {
 	 * : Import even when the document has an error: a rule setting its type
 	 * refuses, or an error the library's lint finds that the document
 	 * introduces. Without it such an import is refused, and a dry run says so.
+	 * [--accept-mode-change]
+	 * : Agree to an import that changes the firewall mode or turns the firewall
+	 * off or on. Required for such an import, even with --yes: a committed
+	 * document can be stale, and --yes is what scripts always pass.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp basic-firewall import firewall.yml --dry-run
 	 *     wp basic-firewall import firewall.yml --mode=replace --yes
+	 *     wp basic-firewall import firewall.yml --yes --accept-mode-change
 	 *
 	 * @param array<int, string>    $args       Positional arguments.
 	 * @param array<string, string> $assoc_args Flags.
@@ -1304,6 +1310,7 @@ final class Commands {
 
 		$lint_errors = count( Config_Lint::of( $introduced, 'error' ) ) + count( (array) ( $preview['summary']['rule_problems'] ?? array() ) );
 		$force       = (bool) Utils\get_flag_value( $assoc_args, 'force', false );
+		$change      = $preview['summary']['enforcement_change'] ?? null;
 
 		if ( Utils\get_flag_value( $assoc_args, 'dry-run', false ) ) {
 			if ( $lint_errors > 0 && ! $force ) {
@@ -1317,6 +1324,16 @@ final class Commands {
 
 		if ( $lint_errors > 0 && ! $force ) {
 			WP_CLI::error( sprintf( '%d error(s) in the document, listed above. Nothing was changed. Fix the document, or re-run with --force.', $lint_errors ) );
+		}
+
+		/*
+		 * Refused, not just asked about, unless agreed to by name (#73). A
+		 * stale document imported by a deploy script with --yes would
+		 * otherwise switch enforcement off without anybody reading the line
+		 * above.
+		 */
+		if ( is_array( $change ) && ! Utils\get_flag_value( $assoc_args, 'accept-mode-change', false ) ) {
+			WP_CLI::error( Importer::describe_enforcement_change( $change ) . ' Nothing was changed. Re-run with --accept-mode-change if that is intended, or fix the document.' );
 		}
 
 		// A destructive import must not run unless it was explicitly agreed to,
@@ -1354,6 +1371,24 @@ final class Commands {
 	 */
 	private function print_summary( array $summary ): void {
 		WP_CLI::log( sprintf( 'Mode: %s', (string) ( $summary['mode'] ?? 'merge' ) ) );
+
+		$change  = $summary['enforcement_change'] ?? null;
+		$running = Plugin::instance()->compiled()->meta()['mode'] ?? null;
+
+		if ( is_array( $change ) ) {
+			WP_CLI::warning( Importer::describe_enforcement_change( $change ) );
+
+			// What the site is doing now, which an override can make differ from its settings.
+			if ( is_string( $running ) && $running !== $change['mode_from'] ) {
+				WP_CLI::log( sprintf( 'Running mode now: %s (the compiled file, after the Advanced YAML and BASIC_FIREWALL_MODE).', $running ) );
+			}
+
+			$panic = Plugin::instance()->runner()->panic_switch();
+
+			if ( is_array( $panic ) && ! empty( $panic['active'] ) ) {
+				WP_CLI::log( sprintf( 'A panic file is forcing %s mode; it keeps doing so after the import.', (string) $panic['effective'] ) );
+			}
+		}
 
 		foreach ( array(
 			'rules_new'         => 'New rules',

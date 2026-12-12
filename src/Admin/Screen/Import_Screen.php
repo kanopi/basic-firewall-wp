@@ -225,6 +225,20 @@ final class Import_Screen extends Screen {
 
 		printf( '<h2>%s</h2>', esc_html__( 'What this import will do', 'basic-firewall' ) );
 
+		/*
+		 * First, because it is the change nobody means to make by accident: a
+		 * stale document switching enforcement off (#73).
+		 */
+		$change = $preview['summary']['enforcement_change'] ?? null;
+
+		if ( is_array( $change ) ) {
+			printf(
+				'<div class="bfw-danger"><p><strong>%s</strong> %s</p></div>',
+				esc_html( Importer::describe_enforcement_change( $change ) ),
+				esc_html__( 'If the document was written for another environment, or before this site\'s mode was last changed, go back and fix it before importing.', 'basic-firewall' )
+			);
+		}
+
 		echo '<table class="widefat striped"><tbody>';
 
 		foreach ( array(

@@ -203,6 +203,90 @@ final class Log_Reader {
 	}
 
 	/**
+	 * The log table's columns, in table order.
+	 *
+	 * @return list<string>
+	 */
+	public function columns(): array {
+		global $wpdb;
+
+		$table = $this->table();
+
+		if ( null === $table || ! $this->is_available() ) {
+			return array();
+		}
+
+		$safe = $this->quoted_table( $table );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$safe}" );
+
+		return is_array( $columns ) ? array_values( array_map( 'strval', $columns ) ) : array();
+	}
+
+	/**
+	 * Every matching row, oldest first, a batch at a time (#73).
+	 *
+	 * For `wp basic-firewall log export`: read-only, and not capped the way
+	 * recent() is, so it pages by id rather than holding the log in memory.
+	 *
+	 * @param array<string, mixed>                  $filters See where(); `until` and `since` are timestamps.
+	 * @param list<string>                          $fields  Columns to read, each one of columns().
+	 * @param callable(array<string, string>): void $emit    Called with each row, keyed by field.
+	 * @param int                                   $batch   Rows per query.
+	 *
+	 * @return int How many rows were emitted.
+	 */
+	public function export( array $filters, array $fields, callable $emit, int $batch = 1000 ): int {
+		global $wpdb;
+
+		$table   = $this->table();
+		$columns = $this->columns();
+
+		if ( null === $table || array() === $columns ) {
+			return 0;
+		}
+
+		$fields = array_values( array_intersect( $fields, $columns ) );
+
+		if ( array() === $fields ) {
+			return 0;
+		}
+
+		$select = implode( ', ', array_map( static fn ( string $column ): string => '`' . $column . '`', array_unique( array_merge( array( 'id' ), $fields ) ) ) );
+		$safe   = $this->quoted_table( $table );
+		$batch  = max( 1, $batch );
+		$count  = 0;
+		$after  = 0;
+
+		do {
+			list( $where, $parameters ) = $this->where( array( 'after_id' => $after ) + $filters );
+
+			$parameters[] = $batch;
+
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- columns come from SHOW COLUMNS, the table is quoted, the values are prepared.
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT {$select} FROM {$safe} {$where} ORDER BY id ASC LIMIT %d", $parameters ), ARRAY_A );
+			$rows = is_array( $rows ) ? $rows : array();
+
+			foreach ( $rows as $row ) {
+				$after = (int) $row['id'];
+				$out   = array();
+
+				foreach ( $fields as $field ) {
+					$out[ $field ] = (string) ( $row[ $field ] ?? '' );
+				}
+
+				$emit( $out );
+				++$count;
+			}
+
+			$full = count( $rows ) === $batch;
+		} while ( $full );
+
+		return $count;
+	}
+
+	/**
 	 * The outcomes a verdict can carry, for the filter.
 	 *
 	 * The library's own vocabulary (`Kanopi\Firewall\Logging\Outcome`, 2.39.0)
@@ -280,8 +364,9 @@ final class Log_Reader {
 	 * is parameterised. The table name is the only thing here that cannot be,
 	 * and it is quoted rather than trusted -- see quoted_table().
 	 *
-	 * @param array<string, mixed> $filters Rule, level, since, outcome, and
-	 *                                      enforcement as OBSERVED or ENFORCED.
+	 * @param array<string, mixed> $filters Rule, level, since, until, after_id,
+	 *                                      outcome, and enforcement as OBSERVED
+	 *                                      or ENFORCED.
 	 *
 	 * @return array{0: string, 1: list<mixed>}
 	 */
@@ -310,6 +395,20 @@ final class Log_Reader {
 		if ( $since > 0 ) {
 			$clauses[]    = 'logged_at >= %d';
 			$parameters[] = $since;
+		}
+
+		$until = (int) ( $filters['until'] ?? 0 );
+
+		if ( $until > 0 ) {
+			$clauses[]    = 'logged_at < %d';
+			$parameters[] = $until;
+		}
+
+		$after = (int) ( $filters['after_id'] ?? 0 );
+
+		if ( $after > 0 ) {
+			$clauses[]    = 'id > %d';
+			$parameters[] = $after;
 		}
 
 		/*
