@@ -2858,6 +2858,23 @@ from**. Only the `file` processor is ever enabled, never `require`: the library
 offers both behind one switch, and `require` executes the path it is given, which
 would turn any environment-variable injection into remote code execution.
 
+### Rules in the Advanced YAML
+
+A list in the Advanced YAML **replaces** the matching list in the compiled
+configuration rather than adding to it. A `plugins:` list there is the whole
+list of rules, so none of the Rules screen's rules are evaluated. The Rules
+screen says so in a warning above the table. To run rules from both, either
+move the screen's rules into that list, or add yours without one (a legacy
+`block:` or `bypass:` section adds to them).
+
+`wp basic-firewall rules` lists what the firewall actually runs, read from the
+compiled file, in evaluation order. That includes the Rules screen's rules,
+plugins written in the Advanced YAML, and every enabled preset's rules. The
+`source` column says where each rule came from: `rules`, `advanced_yaml` or
+`preset:<name>`. Rules on the Rules screen that aren't running are listed last
+with no position, and `status` says why. `wp basic-firewall status` shows the
+compiled count by source next to "Rules configured".
+
 ### Credentials in the Advanced YAML
 
 The Advanced screen's YAML is free-form, so no declared secret path reaches
@@ -2903,7 +2920,7 @@ them.
 ```bash
 wp basic-firewall status            # what the firewall is doing right now
 wp basic-firewall early-report      # the last web request's evaluation report, and the last anomaly
-wp basic-firewall rules             # rules in evaluation order: response, then weight
+wp basic-firewall rules             # every running rule in evaluation order, with its source
 wp basic-firewall rebuild           # recompile the configuration
 wp basic-firewall sources           # available presets
 wp basic-firewall refresh-sources   # re-fetch the lists rules reference

@@ -84,6 +84,62 @@ final class EvaluationOrderTest extends TestCase {
 	}
 
 	/**
+	 * Compiled entries from several sources share one order, and keep their source.
+	 *
+	 * A tie in weight breaks by load order -- this site's own entries, then each
+	 * include -- because the library's sort is stable over the merged list.
+	 */
+	public function test_compiled_entries_are_ordered_across_sources(): void {
+		$order = Evaluation_Order::of_compiled(
+			array(
+				array(
+					'source'  => 'rules',
+					'plugins' => array( $this->plugin( 'screen-block', 'block', 0 ), 'stray scalar' ),
+				),
+				array(
+					'source'  => 'advanced_yaml',
+					'plugins' => array( $this->plugin( 'yaml-off', 'allow', -50, false ), $this->plugin( 'yaml-allow', 'allow', 10 ) ),
+				),
+				array(
+					'source'  => 'preset:headless-browsers',
+					'plugins' => array( $this->plugin( 'preset-block', 'block', 0 ), $this->plugin( 'preset-challenge', 'challenge', 99 ) ),
+				),
+			)
+		);
+
+		$this->assertSame(
+			array( 'yaml-allow', 'preset-challenge', 'screen-block', 'preset-block', 'yaml-off' ),
+			array_map( static fn ( array $row ): string => (string) $row['plugin']['metadata']['name'], $order )
+		);
+		$this->assertSame(
+			array( 'advanced_yaml', 'preset:headless-browsers', 'rules', 'preset:headless-browsers', 'advanced_yaml' ),
+			array_column( $order, 'source' )
+		);
+		$this->assertSame( array( 1, 2, 3, 4, null ), array_column( $order, 'position' ) );
+		$this->assertSame( '', $order[4]['stage'] );
+	}
+
+	/**
+	 * A compiled plugin entry.
+	 *
+	 * @param string $name     Name.
+	 * @param string $response Response.
+	 * @param int    $weight   Weight.
+	 * @param bool   $enable   Whether it is enabled.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function plugin( string $name, string $response, int $weight, bool $enable = true ): array {
+		return array(
+			'plugin'   => 'Kanopi\\Firewall\\Plugins\\Url',
+			'response' => $response,
+			'weight'   => $weight,
+			'enable'   => $enable,
+			'metadata' => array( 'name' => $name ),
+		);
+	}
+
+	/**
 	 * A stored rule.
 	 *
 	 * @param string $id       Identifier.

@@ -12,8 +12,8 @@ namespace Kanopi\BasicFirewall\Cli;
 use Kanopi\BasicFirewall\Cache\Cache_Backend;
 use Kanopi\BasicFirewall\Cache\Cache_Clearer;
 use Kanopi\BasicFirewall\Cache\Cache_Warmer;
+use Kanopi\BasicFirewall\Compiler\Compiled_Rules;
 use Kanopi\BasicFirewall\Compiler\Config_Lint;
-use Kanopi\BasicFirewall\Compiler\Evaluation_Order;
 use Kanopi\BasicFirewall\Health\Site_Health;
 use Kanopi\BasicFirewall\Library_Capabilities;
 use Kanopi\BasicFirewall\Library_Loader;
@@ -308,6 +308,10 @@ final class Commands {
 				'value'   => (string) count( (array) $settings->get( 'rules', array() ) ),
 			),
 			array(
+				'setting' => 'Rules compiled',
+				'value'   => $this->compiled_rule_count(),
+			),
+			array(
 				'setting' => 'Presets enabled',
 				'value'   => (string) count( (array) $settings->get( 'presets', array() ) ),
 			),
@@ -525,16 +529,23 @@ final class Commands {
 	/**
 	 * List the rules in the order the firewall evaluates them.
 	 *
-	 * By response first and weight within it, as the library partitions them:
-	 * allow, then mark, record, challenge, redirect and block. So a block rule
-	 * at weight -100 is listed after an allow rule at 50, because that is when
-	 * it runs. `order` is the position; `stage` is the partition. Mark and
-	 * record do not end evaluation, the others do.
+	 * Read from the compiled configuration, which is what the firewall runs:
+	 * the Rules screen's rules, plugins written in the Advanced YAML, and every
+	 * enabled preset's rules, each labelled by `source` -- `rules`,
+	 * `advanced_yaml` or `preset:<name>`.
 	 *
-	 * Before any rule, lockdown and the durable block list are consulted, and
-	 * a preset's rules are merged in by the library alongside these; neither
-	 * is listed. Disabled rules are listed last with no position, because the
-	 * library never sees them.
+	 * By response first and weight within it, as the library partitions them:
+	 * allow, then mark, record, tarpit, challenge, redirect and block. So a
+	 * block rule at weight -100 is listed after an allow rule at 50, because
+	 * that is when it runs. `order` is the position; `stage` is the partition.
+	 * Mark and record do not end evaluation, the others do. Lockdown and the
+	 * durable block list are consulted before any rule and are not listed.
+	 *
+	 * Rules on the Rules screen that are not running are listed last with no
+	 * position, and `status` says why: switched off, replaced by a `plugins:`
+	 * list in the Advanced YAML (a list there replaces the screen's rules
+	 * rather than adding to them), or left out when the configuration was
+	 * compiled -- `wp basic-firewall status` names the reason.
 	 *
 	 * ## OPTIONS
 	 *
@@ -559,47 +570,149 @@ final class Commands {
 	 */
 	public function rules( array $args, array $assoc_args ): void {
 		$registry = Plugin::instance()->rule_types();
-		$rules    = (array) Plugin::instance()->settings()->get( 'rules', array() );
+		$rules    = array();
 
-		if ( array() === $rules ) {
+		foreach ( (array) Plugin::instance()->settings()->get( 'rules', array() ) as $rule ) {
+			if ( is_array( $rule ) ) {
+				$rules[ (string) ( $rule['id'] ?? '' ) ] = $rule;
+			}
+		}
+
+		/*
+		 * The order is the library's to decide, and the rules are the compiled
+		 * file's, so without either there is nothing true to show. Said, and
+		 * exited non-zero, rather than falling back to the settings, which
+		 * would be claimed as the running firewall when it is not.
+		 */
+		$compiled = Compiled_Rules::read();
+
+		if ( null !== $compiled['error'] ) {
+			WP_CLI::error( $compiled['error'] );
+		}
+
+		$rows    = array();
+		$running = array();
+
+		foreach ( $compiled['entries'] as $placed ) {
+			$plugin = $placed['plugin'];
+			$id     = (string) ( $plugin['metadata']['name'] ?? '' );
+			$rule   = Compiled_Rules::SOURCE_RULES === $placed['source'] ? ( $rules[ $id ] ?? null ) : null;
+
+			if ( null !== $rule ) {
+				$running[ $id ] = true;
+			}
+
+			$rows[] = array(
+				'order'    => null === $placed['position'] ? '-' : (string) $placed['position'],
+				'stage'    => '' === $placed['stage'] ? 'not evaluated' : $placed['stage'],
+				'source'   => $placed['source'],
+				'id'       => $id,
+				'type'     => null !== $rule ? (string) ( $rule['type'] ?? '' ) : self::plugin_type( $plugin ),
+				'response' => (string) ( $plugin['response'] ?? 'block' ),
+				'weight'   => (int) ( $plugin['weight'] ?? 0 ),
+				'enabled'  => ( $plugin['enable'] ?? true ) ? 'yes' : 'no',
+				'status'   => null !== $rule
+					? $this->rule_status( $registry->get( (string) ( $rule['type'] ?? '' ) ), $rule )
+					: self::plugin_status( $plugin ),
+			);
+		}
+
+		foreach ( $rules as $id => $rule ) {
+			if ( isset( $running[ $id ] ) ) {
+				continue;
+			}
+
+			if ( empty( $rule['enabled'] ) ) {
+				$why = 'switched off';
+			} elseif ( $compiled['replaced'] ) {
+				$why = 'NOT EVALUATED — replaced by the Advanced YAML plugins list';
+			} else {
+				$why = 'NOT EVALUATED — left out when compiled; see wp basic-firewall status';
+			}
+
+			$rows[] = array(
+				'order'    => '-',
+				'stage'    => 'not evaluated',
+				'source'   => Compiled_Rules::SOURCE_RULES,
+				'id'       => (string) $id,
+				'type'     => (string) ( $rule['type'] ?? '' ),
+				'response' => (string) ( $rule['response'] ?? '' ),
+				'weight'   => (int) ( $rule['weight'] ?? 0 ),
+				'enabled'  => empty( $rule['enabled'] ) ? 'no' : 'yes',
+				'status'   => $why,
+			);
+		}
+
+		foreach ( $compiled['warnings'] as $warning ) {
+			WP_CLI::warning( $warning );
+		}
+
+		if ( array() === $rows ) {
 			WP_CLI::log( 'No rules are configured.' );
 
 			return;
 		}
 
-		/*
-		 * The order is the library's to decide, so without the library there
-		 * is none to show -- and nothing is being evaluated anyway. Said, and
-		 * exited non-zero, rather than falling back to a weight sort that
-		 * would be claimed as an order it is not.
-		 */
-		if ( ! Evaluation_Order::is_available() ) {
-			WP_CLI::error( 'The firewall library is not available, so no rule is being evaluated and there is no evaluation order to show.' );
-		}
-
-		$rows = array();
-
-		foreach ( Evaluation_Order::of( $rules ) as $placed ) {
-			$rule = $placed['rule'];
-			$type = $registry->get( (string) ( $rule['type'] ?? '' ) );
-
-			$rows[] = array(
-				'order'    => null === $placed['position'] ? '-' : (string) $placed['position'],
-				'stage'    => '' === $placed['stage'] ? 'not evaluated' : $placed['stage'],
-				'id'       => (string) ( $rule['id'] ?? '' ),
-				'type'     => (string) ( $rule['type'] ?? '' ),
-				'response' => (string) ( $rule['response'] ?? '' ),
-				'weight'   => (int) ( $rule['weight'] ?? 0 ),
-				'enabled'  => empty( $rule['enabled'] ) ? 'no' : 'yes',
-				'status'   => $this->rule_status( $type, $rule ),
-			);
-		}
-
 		Utils\format_items(
 			(string) ( $assoc_args['format'] ?? 'table' ),
 			$rows,
-			array( 'order', 'stage', 'id', 'type', 'response', 'weight', 'enabled', 'status' )
+			array( 'order', 'stage', 'source', 'id', 'type', 'response', 'weight', 'enabled', 'status' )
 		);
+	}
+
+	/**
+	 * How many rules the compiled configuration hands the library, by source.
+	 */
+	private function compiled_rule_count(): string {
+		$compiled = Compiled_Rules::read();
+
+		if ( null !== $compiled['error'] ) {
+			return 'unknown — ' . $compiled['error'];
+		}
+
+		$evaluated = array_filter( $compiled['entries'], static fn ( array $entry ): bool => null !== $entry['position'] );
+		$by_source = array_count_values( array_column( $evaluated, 'source' ) );
+
+		ksort( $by_source );
+
+		$parts = array();
+
+		foreach ( $by_source as $source => $count ) {
+			$parts[] = sprintf( '%s %d', $source, $count );
+		}
+
+		$summary = (string) count( $evaluated ) . ( array() === $parts ? '' : ' (' . implode( ', ', $parts ) . ')' );
+
+		return $compiled['replaced'] ? $summary . ' — the Advanced YAML plugins list replaces the Rules screen\'s rules' : $summary;
+	}
+
+	/**
+	 * A compiled entry's type, for one the Rules screen did not write.
+	 *
+	 * @param array<string, mixed> $plugin The compiled entry.
+	 */
+	private static function plugin_type( array $plugin ): string {
+		$class = (string) ( $plugin['plugin'] ?? '' );
+		$short = strrchr( $class, '\\' );
+
+		return false === $short ? $class : substr( $short, 1 );
+	}
+
+	/**
+	 * Whether a compiled entry the Rules screen did not write can run.
+	 *
+	 * @param array<string, mixed> $plugin The compiled entry.
+	 */
+	private static function plugin_status( array $plugin ): string {
+		if ( ! ( $plugin['enable'] ?? true ) ) {
+			return 'switched off';
+		}
+
+		if ( ! class_exists( (string) ( $plugin['plugin'] ?? '' ) ) ) {
+			return 'UNKNOWN PLUGIN CLASS';
+		}
+
+		return 'log' === ( $plugin['metadata']['mode'] ?? null ) ? 'ok (observe only)' : 'ok';
 	}
 
 	/**
