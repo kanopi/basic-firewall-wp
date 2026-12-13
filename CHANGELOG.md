@@ -7,6 +7,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.0.0-rc.10]
+
+**Tenth release candidate for 1.0.0.** Published as a GitHub pre-release, so
+the `releases/latest/download` URL does not serve it; install it by its own URL.
+It bundles kanopi/firewall 2.40.0 (from 2.38.0). New installs default to the
+ALTCHA challenge, served from the plugin; the math challenge keeps its answer
+out of the page and takes three answers per question. On Pantheon, solved
+challenges stop repeating, and the `storage-pantheon` preset is converted to the
+Storage screen's database storage with its blocks copied. Imports refuse a
+stale mode change or a rule that cannot work, and the library's configuration
+lint runs on every save. **Read "What changes on upgrade" first**: deploy
+scripts that run `wp basic-firewall import` may need `--accept-mode-change` or
+`--force`, and alerts that filter on preset rule names need updating. What
+changed since 1.0.0-rc.9 is below.
+
 ### What changes on upgrade
 
 - **`wp basic-firewall import` refuses a document with an error** (#72): a
@@ -109,6 +124,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   migration runs, or twelve hours pass, so the admin notice that runs Site
   Health on every admin screen doesn't read every table's schema each time.
   The Logging screen shows the same warning above its button.
+- **Log screen: Outcome column and filter** (#82). Each verdict's outcome
+  (`blocked`, `challenged`, `would block`, …), from the log table's new
+  `outcome` column, or from `context` for rows written before it was added.
+  The filter offers the library's own values, and works on an unmigrated
+  table too.
 
 ### Fixed
 
@@ -138,14 +158,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `firewall_storage` and `firewall_offenses` tables, so none stop applying.
   The old tables are left in place, and the Storage screen says so until they
   are dropped.
-
-### Added
-
-- **Log screen: Outcome column and filter** (#82). Each verdict's outcome
-  (`blocked`, `challenged`, `would block`, …), from the log table's new
-  `outcome` column, or from `context` for rows written before it was added.
-  The filter offers the library's own values, and works on an unmigrated
-  table too.
 
 ## [1.0.0-rc.9]
 
