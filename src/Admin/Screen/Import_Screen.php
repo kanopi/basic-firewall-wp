@@ -11,6 +11,7 @@ namespace Kanopi\BasicFirewall\Admin\Screen;
 
 use Kanopi\BasicFirewall\Admin\Notices;
 use Kanopi\BasicFirewall\Admin\Screen;
+use Kanopi\BasicFirewall\Compiler\Config_Lint;
 use Kanopi\BasicFirewall\Transfer\Importer;
 
 /**
@@ -166,6 +167,40 @@ final class Import_Screen extends Screen {
 	}
 
 	/**
+	 * What the library's lint finds that this import would introduce (#72).
+	 *
+	 * Shown, not enforced: this preview and its confirmation are the agreement.
+	 * `wp basic-firewall import` refuses an error without --force, because
+	 * scripts pass --yes without reading.
+	 *
+	 * @param array<string, mixed> $result The settings the import would produce.
+	 */
+	private function render_lint( array $result ): void {
+		$introduced = Config_Lint::introduced(
+			Config_Lint::settings( $this->plugin()->settings()->all() ),
+			Config_Lint::settings( $result )
+		);
+
+		foreach ( array(
+			'error'   => array( 'bfw-danger', __( 'Errors the library\'s lint finds in the configuration this import would produce:', 'basic-firewall' ) ),
+			'warning' => array( 'bfw-warning', __( 'Warnings the library\'s lint finds in the configuration this import would produce:', 'basic-firewall' ) ),
+		) as $status => $presentation ) {
+			$findings = Config_Lint::of( $introduced, $status );
+
+			if ( array() === $findings ) {
+				continue;
+			}
+
+			printf(
+				'<div class="%s"><p><strong>%s</strong></p><ul style="list-style:disc;margin-left:2em"><li>%s</li></ul></div>',
+				esc_attr( $presentation[0] ),
+				esc_html( $presentation[1] ),
+				wp_kses_post( implode( '</li><li>', array_map( static fn ( array $finding ): string => esc_html( Config_Lint::describe( $finding ) ), $findings ) ) )
+			);
+		}
+	}
+
+	/**
 	 * Show what the import would do.
 	 */
 	private function render_preview(): void {
@@ -224,6 +259,18 @@ final class Import_Screen extends Screen {
 		}
 
 		echo '</tbody></table>';
+
+		$refused = (array) ( $preview['summary']['rule_problems'] ?? array() );
+
+		if ( array() !== $refused ) {
+			printf(
+				'<div class="bfw-danger"><p><strong>%s</strong></p><ul style="list-style:disc;margin-left:2em"><li>%s</li></ul></div>',
+				esc_html__( 'Rule settings this import would leave out, because the rule type refuses them:', 'basic-firewall' ),
+				wp_kses_post( implode( '</li><li>', array_map( static fn ( $problem ): string => esc_html( (string) ( $problem['path'] ?? '' ) . ': ' . (string) ( $problem['message'] ?? '' ) ), $refused ) ) )
+			);
+		}
+
+		$this->render_lint( $preview['result'] );
 
 		$withheld = (array) ( $preview['summary']['credentials_withheld'] ?? array() );
 

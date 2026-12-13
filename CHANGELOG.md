@@ -9,6 +9,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### What changes on upgrade
 
+- **`wp basic-firewall import` refuses a document with an error** (#72): a
+  rule of an unregistered type, a rule setting its type refuses, or an error
+  the library's lint finds that the document introduces. `--force` imports
+  anyway.
 - **A site with the `storage-pantheon` preset on moves to database storage
   with WordPress's connection** (#86), with its blocks and offense history
   copied across. Drop `firewall_storage` and `firewall_offenses` afterwards.
@@ -86,6 +90,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- **The library's configuration lint runs where the configuration changes**
+  (#72). Every save in the admin lints the compiled file and shows the
+  errors and warnings it introduced as notices. An import lints what it
+  would produce, and the Import screen and `wp basic-firewall import` list
+  the findings. A rule of an unknown type is refused at import, naming the
+  valid ones, and a rule setting its type refuses is named in the preview.
+  New `wp basic-firewall lint [--format=json]` exits non-zero on an error.
 - **`wp basic-firewall log export`** (#73). The database log, oldest first,
   read-only, filtered by `--since`, `--until` and `--rule`, as TSV, CSV or
   JSON. Leaves out `client_ip` and `context` unless `--fields` names them.
