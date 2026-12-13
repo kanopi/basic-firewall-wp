@@ -425,7 +425,12 @@ final class Outcome_Responder {
 	 * @param Request|null             $request The submission.
 	 */
 	private function send_solved( ChallengeSolvedException $outcome, ?Request $request ): void {
-		$cookies = self::solved_cookies( $outcome->getToken(), Plugin::instance()->compiled()->pass_cookie(), is_ssl() );
+		/*
+		 * The library's path for this pass (2.40.0, kanopi/firewall#514):
+		 * `challenge.cookie_path`, or `/` when the page being returned to is
+		 * outside it, so the visitor is not challenged again on arrival.
+		 */
+		$cookies = self::solved_cookies( $outcome->getToken(), Plugin::instance()->compiled()->pass_cookie(), is_ssl(), $outcome->getCookiePath() );
 		$queued  = implode( "\n", headers_list() );
 
 		foreach ( $cookies as $cookie ) {
@@ -456,17 +461,21 @@ final class Outcome_Responder {
 	 * @param string $token  The pass token.
 	 * @param string $name   The pass cookie's name.
 	 * @param bool   $secure Whether the request arrived over HTTPS.
+	 * @param string $path   The path to scope both to: the library's
+	 *                       `ChallengeSolvedException::getCookiePath()`.
 	 *
 	 * @return list<array{name: string, value: string, options: array<string, mixed>}>
 	 */
-	public static function solved_cookies( string $token, string $name, bool $secure ): array {
+	public static function solved_cookies( string $token, string $name, bool $secure, string $path = '/' ): array {
+		$path = '' === $path ? '/' : $path;
+
 		return array(
 			array(
 				'name'    => $name,
 				'value'   => $token,
 				'options' => array(
 					'expires'  => 0,
-					'path'     => '/',
+					'path'     => $path,
 
 					/*
 					 * HttpOnly: the token is presented by the browser on the
@@ -484,7 +493,7 @@ final class Outcome_Responder {
 
 			// The marker: when it was solved, so a re-challenge moments later
 			// can say the pass went missing instead of silently asking again.
-			Pass_Cookie::marker_cookie( $name, $secure ),
+			Pass_Cookie::marker_cookie( $name, $secure, null, $path ),
 		);
 	}
 

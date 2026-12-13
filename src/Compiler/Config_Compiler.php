@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanopi\BasicFirewall\Compiler;
 
 use Kanopi\BasicFirewall\Cache\Cache_Backend;
+use Kanopi\BasicFirewall\Challenge\Altcha_Widget;
 use Kanopi\BasicFirewall\Challenge\Pass_Cookie;
 use Kanopi\BasicFirewall\Database_Credentials;
 use Kanopi\BasicFirewall\Library_Capabilities;
@@ -74,6 +75,7 @@ final class Config_Compiler {
 		'redact'      => array(),
 		'defer_login' => false,
 		'pass_cookie' => Pass_Cookie::DEFAULT_NAME,
+		'pass_path'   => '/',
 	);
 
 	/**
@@ -343,6 +345,9 @@ final class Config_Compiler {
 			// The pass cookie's name, as compiled, so the dispatcher on that
 			// path can see a pass that did not come back; see Decision_Dispatcher.
 			'pass_cookie' => Pass_Cookie::name( (string) $settings->get( 'challenge.cookie_name', '' ) ),
+
+			// Its path, so that path's marker is set beside it.
+			'pass_path'   => Pass_Cookie::path( (string) $settings->get( 'challenge.cookie_path', '/' ) ),
 		);
 	}
 
@@ -1552,27 +1557,27 @@ final class Config_Compiler {
 	 * @return array<string, mixed>
 	 */
 	private function compile_challenge( array $challenge, array $rules, array $pages = array() ): array {
-		$provider = (string) ( $challenge['provider'] ?? 'math' );
+		$provider = (string) ( $challenge['provider'] ?? 'altcha' );
 
 		/*
 		 * The same refusal as drop_unbuildable_challenges(), for the default.
 		 * The Challenge screen will not save a remote provider without its
 		 * keys, but an import or WP-CLI can. Every challenge rule that names no
 		 * provider of its own uses this one, so the choice is between the
-		 * firewall not starting at all and challenging with arithmetic until
-		 * somebody adds the keys -- and it says so.
+		 * firewall not starting at all and challenging with ALTCHA, which
+		 * needs no keys, until somebody adds them -- and it says so.
 		 */
 		$problem = self::challenge_provider_problem( $provider, $challenge );
 
 		if ( null !== $problem ) {
 			$this->problems[] = sprintf(
 				/* translators: 1: provider name, 2: what is wrong with it. */
-				__( 'The challenge provider is %1$s, %2$s The arithmetic challenge is used instead, because the firewall refuses to start with a provider it cannot build.', 'basic-firewall' ),
+				__( 'The challenge provider is %1$s, %2$s ALTCHA is used instead, because the firewall refuses to start with a provider it cannot build.', 'basic-firewall' ),
 				$provider,
 				$problem
 			);
 
-			$provider = 'math';
+			$provider = 'altcha';
 		}
 
 		$compiled = array(
@@ -1625,6 +1630,29 @@ final class Config_Compiler {
 			$compiled['submit_url'] = Site_Layout::base_path() . $compiled['path'];
 		}
 
+		/*
+		 * Where the browser sends the pass (library 2.40.0,
+		 * kanopi/firewall#514). On Pantheon the pass is a STYXKEY_ cookie,
+		 * which the CDN keys its cache on, so a pass sent with every page gives
+		 * each visitor who passed their own copy of every page. Scoped to where
+		 * the challenge rules are, pages outside stay cached. Only written
+		 * when set, so the default compiles as before.
+		 */
+		$stored_path = trim( (string) ( $challenge['cookie_path'] ?? '/' ) );
+		$cookie_path = Pass_Cookie::path( $stored_path );
+
+		if ( '' !== $stored_path && '/' !== $stored_path && ! Pass_Cookie::is_valid_path( $stored_path ) ) {
+			$this->problems[] = sprintf(
+				/* translators: %s: the stored path. */
+				__( 'The pass cookie path %s is not a path a browser can use, so the pass is sent with every page instead. Give a path starting with / and without spaces, commas or semicolons on the Challenge screen.', 'basic-firewall' ),
+				$stored_path
+			);
+		}
+
+		if ( '/' !== $cookie_path ) {
+			$compiled['cookie_path'] = $cookie_path;
+		}
+
 		$secret = Challenge_Secret::resolve();
 
 		if ( null === $secret ) {
@@ -1667,6 +1695,18 @@ final class Config_Compiler {
 
 		foreach ( array_unique( $providers ) as $name ) {
 			$options = self::provider_options( (array) ( $challenge['provider_options'][ $name ] ?? array() ) );
+
+			/*
+			 * ALTCHA's widget from this plugin's own copy unless the screen
+			 * names another (#80). Left to the library, it loads from jsDelivr:
+			 * a third party on every challenge page, for the provider this
+			 * plugin now defaults to. A digest typed for a URL of the admin's
+			 * own is never carried over to the bundled file, or the other way.
+			 */
+			if ( 'altcha' === $name && '' === trim( (string) ( $options['widget_src'] ?? '' ) ) && Altcha_Widget::available() ) {
+				$options['widget_src']       = Altcha_Widget::url();
+				$options['widget_integrity'] = Altcha_Widget::integrity();
+			}
 
 			if ( array() !== $options ) {
 				$provider_options[ $name ] = $options;
@@ -1742,6 +1782,15 @@ final class Config_Compiler {
 		 */
 		if ( isset( $options['timeout'] ) ) {
 			$options['timeout'] = max( 1, min( Library_Map::CHALLENGE_TIMEOUT_MAX, (int) $options['timeout'] ) );
+		}
+
+		/*
+		 * The arithmetic challenge's answer limit (library 2.40.0). The library
+		 * refuses to start unless it is a whole number from 1 to 20, so a
+		 * value from an import or an older build is written as one.
+		 */
+		if ( isset( $options['max_attempts'] ) ) {
+			$options['max_attempts'] = max( 1, min( Library_Map::MATH_ATTEMPTS_MAX, (int) $options['max_attempts'] ) );
 		}
 
 		return $options;

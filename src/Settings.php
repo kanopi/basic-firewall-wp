@@ -147,9 +147,7 @@ final class Settings {
 	 * @return list<array{path: string, message: string}>
 	 */
 	public function replace( array $values ): array {
-		$values = self::drop_retired( $values );
-		$values = self::drop_empty_log_handlers( $values );
-		$values = self::normalise_rule_settings( $values );
+		$values = self::prepare( $values );
 
 		$validator = new Validator();
 		$clean     = $validator->validate( $values );
@@ -178,6 +176,24 @@ final class Settings {
 		do_action( 'basic_firewall_settings_saved', $clean );
 
 		return $this->errors;
+	}
+
+	/**
+	 * A document as replace() would hand it to the validator.
+	 *
+	 * Public so a configuration that is not being stored -- the result of an
+	 * import, linted before it is applied (#72) -- compiles exactly as it
+	 * would once saved.
+	 *
+	 * @param array<string, mixed> $values Settings document.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function prepare( array $values ): array {
+		$values = self::drop_retired( $values );
+		$values = self::drop_empty_log_handlers( $values );
+
+		return self::normalise_rule_settings( $values );
 	}
 
 	/**

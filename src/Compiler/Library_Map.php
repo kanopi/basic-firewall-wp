@@ -213,7 +213,7 @@ final class Library_Map {
 	 * @var array<string, string>
 	 */
 	public const CHALLENGE_PROVIDERS = array(
-		'math'      => 'Arithmetic — one addition, no JavaScript, no external script',
+		'math'      => 'Arithmetic — one addition, no JavaScript, a few guesses per question; a script that reads the page passes',
 		'altcha'    => 'ALTCHA proof of work — costs bots CPU, single-use solutions',
 		'turnstile' => 'Cloudflare Turnstile — verified by Cloudflare, usually no puzzle',
 		'recaptcha' => 'Google reCAPTCHA — the checkbox (v2) or invisible scoring (v3)',
@@ -241,6 +241,21 @@ final class Library_Map {
 	 * @var int
 	 */
 	public const CHALLENGE_TIMEOUT_MAX = 10;
+
+	/**
+	 * Answers one arithmetic question accepts by default (library 2.40.0).
+	 *
+	 * The library's `MathChallengeProvider::DEFAULT_MAX_ATTEMPTS`.
+	 */
+	public const MATH_ATTEMPTS_DEFAULT = 3;
+
+	/**
+	 * The most answers one arithmetic question may accept.
+	 *
+	 * The library's `MathChallengeProvider::MAX_ATTEMPTS_CEILING`. It refuses
+	 * to start with anything outside 1 to this, so the compiler clamps.
+	 */
+	public const MATH_ATTEMPTS_MAX = 20;
 
 	/**
 	 * Resolve a short key to a class name.

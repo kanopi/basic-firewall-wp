@@ -278,3 +278,28 @@
 .basic-firewall .bfw-level--notice { color: #2271b1; }
 .basic-firewall .bfw-level--info,
 .basic-firewall .bfw-level--debug { color: #646970; }
+
+/*
+ * The outcome column (kanopi/firewall 2.39.0): what the firewall did. Refusals
+ * in red, a visitor asked to do something in amber, the rest in blue, and every
+ * log-mode "would" in grey italics, because nothing happened.
+ */
+.basic-firewall .bfw-outcome {
+	font-weight: 600;
+	font-size: 0.85em;
+	white-space: nowrap;
+}
+
+.basic-firewall .bfw-outcome--blocked,
+.basic-firewall .bfw-outcome--blocklist,
+.basic-firewall .bfw-outcome--lockdown { color: #b32d2e; }
+.basic-firewall .bfw-outcome--challenged,
+.basic-firewall .bfw-outcome--redirected,
+.basic-firewall .bfw-outcome--held { color: #bd8600; }
+.basic-firewall .bfw-outcome--recorded,
+.basic-firewall .bfw-outcome--marked,
+.basic-firewall .bfw-outcome--observed { color: #2271b1; }
+.basic-firewall [class*="bfw-outcome--would_"] {
+	color: #646970;
+	font-style: italic;
+}

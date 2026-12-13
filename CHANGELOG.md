@@ -7,6 +7,146 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### What changes on upgrade
+
+- **`wp basic-firewall import` refuses a document with an error** (#72): a
+  rule of an unregistered type, a rule setting its type refuses, or an error
+  the library's lint finds that the document introduces. `--force` imports
+  anyway.
+- **A site with the `storage-pantheon` preset on moves to database storage
+  with WordPress's connection** (#86), with its blocks and offense history
+  copied across. Drop `firewall_storage` and `firewall_offenses` afterwards.
+- **An import that changes the firewall mode, or turns the firewall off, is
+  refused** by `wp basic-firewall import` unless `--accept-mode-change` is
+  given, even with `--yes` (#73). A deploy script importing a committed
+  document may need the flag.
+- **The math challenge no longer puts its answer in the page**
+  ([kanopi/firewall#487](https://github.com/kanopi/firewall/issues/487)). The
+  hidden state carries only an HMAC of the answer, so a script can no longer
+  post it back without reading the question. A math interstitial rendered
+  before the upgrade and answered after it is refused once.
+- **A math question is single use and takes three answers**
+  ([kanopi/firewall#511](https://github.com/kanopi/firewall/issues/511),
+  2.40.0). Before, one question took any number of answers, so a script could
+  post every possible sum, and a solved one could be reposted until it expired.
+  A visitor who runs out is given a new question. Set the limit with
+  **Answers per question** on the Challenge screen.
+- **Preset rules are logged under the preset's name**
+  ([kanopi/firewall#512](https://github.com/kanopi/firewall/issues/512),
+  2.40.0): `ai-crawlers`, `malicious-requests` and so on, where they said
+  `Url`, `VulnerabilityScore` or `RateLimit`. Update any alert or query that
+  filters on the old values; rows already written keep them. A rule of your
+  own with a preset's name now draws the library's duplicate-name warning.
+- **The log table gains an `outcome` column**
+  ([kanopi/firewall#490](https://github.com/kanopi/firewall/issues/490)). Until
+  it is added, each request that logs a verdict makes one failed insert and
+  writes the outcome into `context` instead. Site Health now says so (see
+  Added); add it with **Bring tables up to date** on the Logging screen, or
+  `wp basic-firewall migrate`.
+- **Served challenges are logged at `warning`**, as blocks are, so every
+  handler at the default level now records them: a line or a row per challenge
+  page served. Check the level of an `error_log` handler, or of an alerting
+  handler set in the Advanced YAML. The Logging screen and README say so (#79).
+- **A preset include that names a missing file stops the firewall starting**
+  while **Report a configuration that fails to load** is on, where it used to
+  start without that file's rules
+  ([kanopi/firewall#516](https://github.com/kanopi/firewall/issues/516)). The
+  first compile after upgrading writes portable paths, which avoids it.
+- **Concurrent writers of one block or one spent challenge solution no longer
+  both win**
+  ([kanopi/firewall#486](https://github.com/kanopi/firewall/issues/486)).
+  Nothing to do.
+
+### Changed
+
+- **Requires and bundles kanopi/firewall 2.40.0** (from 2.38.0) (#74). 2.39.1
+  fixes 2.39.0's atomic `add()` on PostgreSQL and MySQL; nothing to do.
+- **Challenge screen: Answers per question** for the arithmetic challenge,
+  default 3 (#74).
+- **Challenge screen: Pass token cookie path** (`challenge.cookie_path`,
+  kanopi/firewall 2.40.0, #78). Scopes the pass cookie and its marker to where
+  the challenge rules are, so on Pantheon, where the CDN keys its cache on
+  `STYXKEY_` cookies, a visitor who passed a challenge no longer misses the
+  cache on every other page
+  ([kanopi/firewall#514](https://github.com/kanopi/firewall/issues/514)). The
+  runner sets the pass under the library's path in exception mode, and Site
+  Health recommends a path on Pantheon while it is `/`. The default, `/`,
+  changes nothing.
+- **The Logging screen's migrate button is now Bring tables up to date**, and
+  is the primary button while anything is missing (#75).
+- **ALTCHA is the default challenge for new installs** (#80), not arithmetic,
+  whose question is in the page so a script can answer it. Sites already
+  using arithmetic keep it: upgrade routine 14 pins it where the stored
+  settings name no provider. A remote provider saved without its keys now
+  falls back to ALTCHA.
+- **ALTCHA's widget is served from the plugin, not jsDelivr** (#80). The
+  plugin ships `altcha@2.3.0`'s `dist/altcha.js` (MIT) and compiles it, with
+  its integrity digest, whenever the Challenge screen names no widget URL.
+  The Challenge screen's provider copy now says what each one stops.
+- **Presets compile as `{presets_dir}/<name>.yml`**, not absolute paths, so a
+  compiled file copied between environments still loads (#81). From
+  kanopi/firewall 2.39.0 a missing include stops the firewall starting while
+  **Report a configuration that fails to load** is on (kanopi/firewall#516).
+
+### Added
+
+- **The library's configuration lint runs where the configuration changes**
+  (#72). Every save in the admin lints the compiled file and shows the
+  errors and warnings it introduced as notices. An import lints what it
+  would produce, and the Import screen and `wp basic-firewall import` list
+  the findings. A rule of an unknown type is refused at import, naming the
+  valid ones, and a rule setting its type refuses is named in the preview.
+  New `wp basic-firewall lint [--format=json]` exits non-zero on an error.
+- **`wp basic-firewall log export`** (#73). The database log, oldest first,
+  read-only, filtered by `--since`, `--until` and `--rule`, as TSV, CSV or
+  JSON. Leaves out `client_ip` and `context` unless `--fields` names them.
+- **Imports name an enforcement change** (#73). The Import screen and
+  `wp basic-firewall import` say when a document would change the mode or turn
+  the firewall off; the command refuses it without `--accept-mode-change`.
+- **Site Health: Basic Firewall database tables.** Lists any column or index a
+  firewall table is missing, and says what a missing log `outcome` column costs
+  (#75). The answer is kept until the compiled file or the library changes, a
+  migration runs, or twelve hours pass, so the admin notice that runs Site
+  Health on every admin screen doesn't read every table's schema each time.
+  The Logging screen shows the same warning above its button.
+
+### Fixed
+
+- **On Pantheon, solved challenges no longer repeat forever** (#78). Pantheon's
+  CDN strips cookies not named `STYXKEY_*`, so the default pass cookie
+  `bfw_pass` never came back. With `PANTHEON_ENVIRONMENT` set, the default is
+  now `STYXKEY_bfw_pass`, applied on the first compile after upgrading. The
+  Challenge screen shows the name in use and warns when a chosen name lacks the
+  prefix, and a new Site Health check, **Basic Firewall challenge pass cookie**,
+  is critical while a challenge is in use with a cookie Pantheon will strip.
+- **The retired `logging-pantheon` preset is no longer offered** (#76). Any
+  preset whose file says `retired:` is listed under *Not available on this
+  site* with the library's note, and left out of the compiled file if a site
+  already had it on, so the library's warning on every load stops.
+- **The `challenge-pantheon` preset is no longer offered** (#77). It sets only
+  the challenge provider and the pass cookie name, and an include overrides the
+  file that includes it, so it would have replaced the Challenge screen's
+  values without the screen showing it.
+- **A vanished preset is reported** instead of silently dropped, and Site
+  Health is critical when the compiled file includes a file that isn't there
+  (#81).
+- **The `storage-pantheon` preset no longer replaces the Storage screen's block
+  list unseen** (#86). It is no longer offered, nor is any preset that sets
+  only keys a screen owns. A site that had it on is moved to database storage
+  with WordPress's connection (upgrade routine 15), and the blocks still in
+  force and the offense history are copied from the preset's
+  `firewall_storage` and `firewall_offenses` tables, so none stop applying.
+  The old tables are left in place, and the Storage screen says so until they
+  are dropped.
+
+### Added
+
+- **Log screen: Outcome column and filter** (#82). Each verdict's outcome
+  (`blocked`, `challenged`, `would block`, …), from the log table's new
+  `outcome` column, or from `context` for rows written before it was added.
+  The filter offers the library's own values, and works on an unmigrated
+  table too.
+
 ## [1.0.0-rc.9]
 
 **Ninth release candidate for 1.0.0.** Published as a GitHub pre-release, so

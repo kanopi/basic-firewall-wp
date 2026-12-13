@@ -285,7 +285,7 @@ if ( ! function_exists( 'basic_firewall_evaluate' ) ) {
 				array( $class, 'create' ),
 				array( $compiled ),
 				basic_firewall_build_overrides( $options ),
-				basic_firewall_decision_dispatcher( $options, $runtime['pass_cookie'] )
+				basic_firewall_decision_dispatcher( $options, $runtime['pass_cookie'], $runtime['pass_path'] )
 			);
 
 			/*
@@ -1294,7 +1294,7 @@ if ( ! function_exists( 'basic_firewall_evaluate' ) ) {
 	 *
 	 * @param array<string, mixed> $options Bootstrap options.
 	 *
-	 * @return array{enabled: bool, redact: list<string>, defer_login: bool, pass_cookie: string}
+	 * @return array{enabled: bool, redact: list<string>, defer_login: bool, pass_cookie: string, pass_path: string}
 	 */
 	function basic_firewall_runtime( array $options ) {
 		$runtime = array(
@@ -1304,6 +1304,7 @@ if ( ! function_exists( 'basic_firewall_evaluate' ) ) {
 
 			// Pass_Cookie::DEFAULT_NAME, which the sidecar leaves out.
 			'pass_cookie' => 'bfw_pass',
+			'pass_path'   => '/',
 		);
 
 		$compiled = basic_firewall_compiled_path( $options );
@@ -1335,6 +1336,11 @@ if ( ! function_exists( 'basic_firewall_evaluate' ) ) {
 		// A cookie name, or the default: Pass_Cookie::is_valid()'s test.
 		if ( is_string( $decoded['pass_cookie'] ?? null ) && 1 === preg_match( '/^[!#$%&\'*+\-.^_`|~0-9A-Za-z]+$/', $decoded['pass_cookie'] ) ) {
 			$runtime['pass_cookie'] = $decoded['pass_cookie'];
+		}
+
+		// A cookie path, or `/`: Pass_Cookie::is_valid_path()'s test.
+		if ( is_string( $decoded['pass_path'] ?? null ) && 0 === strpos( $decoded['pass_path'], '/' ) && false === strpbrk( $decoded['pass_path'], ",; \t\r\n\v\f" ) ) {
+			$runtime['pass_path'] = $decoded['pass_path'];
 		}
 
 		foreach ( is_array( $decoded['redact'] ?? null ) ? $decoded['redact'] : array() as $name ) {
@@ -1785,10 +1791,11 @@ if ( ! function_exists( 'basic_firewall_evaluate' ) ) {
 	 *
 	 * @param array<string, mixed> $options     Bootstrap options.
 	 * @param string               $pass_cookie The pass cookie's name.
+	 * @param string               $pass_path   Its path.
 	 *
 	 * @return object|null
 	 */
-	function basic_firewall_decision_dispatcher( array $options, string $pass_cookie = '' ) {
+	function basic_firewall_decision_dispatcher( array $options, string $pass_cookie = '', string $pass_path = '/' ) {
 		$class = 'Kanopi\\BasicFirewall\\Runtime\\Decision_Dispatcher';
 
 		if ( ! class_exists( $class, false ) ) {
@@ -1806,7 +1813,7 @@ if ( ! function_exists( 'basic_firewall_evaluate' ) ) {
 			}
 		}
 
-		return class_exists( $class, false ) ? new $class( $pass_cookie ) : null;
+		return class_exists( $class, false ) ? new $class( $pass_cookie, $pass_path ) : null;
 	}
 
 	/**

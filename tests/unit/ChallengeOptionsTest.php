@@ -65,6 +65,17 @@ final class ChallengeOptionsTest extends TestCase {
 	}
 
 	/**
+	 * The arithmetic answer limit is written as one the library accepts.
+	 *
+	 * Library 2.40.0 refuses to start unless it is a whole number from 1 to 20.
+	 */
+	public function test_the_math_answer_limit_is_one_the_library_accepts(): void {
+		$this->assertSame( Library_Map::MATH_ATTEMPTS_MAX, Config_Compiler::provider_options( array( 'max_attempts' => 500 ) )['max_attempts'] );
+		$this->assertSame( 1, Config_Compiler::provider_options( array( 'max_attempts' => 0 ) )['max_attempts'] );
+		$this->assertSame( 5, Config_Compiler::provider_options( array( 'max_attempts' => '5' ) )['max_attempts'] );
+	}
+
+	/**
 	 * The ceiling is the providers' own, not a guess at it.
 	 */
 	public function test_the_ceiling_matches_the_providers(): void {
