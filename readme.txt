@@ -4,7 +4,7 @@ Tags: security, firewall, rate limiting, bot protection, waf
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.0.0-rc.9
+Stable tag: 1.0.0-rc.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -140,6 +140,18 @@ proxy too.
 4. Blocked clients, with an address lookup that works on every backend.
 
 == Changelog ==
+
+= 1.0.0-rc.10 =
+* Bundles kanopi/firewall 2.40.0.
+* New installs default to the ALTCHA challenge, served from the plugin's own copy of the widget rather than jsDelivr. Sites already on arithmetic keep it.
+* The math challenge no longer puts its answer in the page, and each question takes a limited number of answers (Answers per question on the Challenge screen, default 3).
+* On Pantheon, the default pass cookie is STYXKEY_bfw_pass so solved challenges stop repeating, and a Pass token cookie path keeps the CDN cache working for visitors who passed one.
+* The storage-pantheon preset is no longer offered; a site that had it on is moved to database storage on WordPress's connection, with its blocks and offense history copied.
+* The retired logging-pantheon preset and the challenge-pantheon preset are no longer offered. Presets compile as portable paths, and a missing preset is reported.
+* Imports refuse a document that changes the firewall mode unless --accept-mode-change is given, and one with a rule that cannot work unless --force is given. The library's configuration lint runs on every save; new wp basic-firewall lint.
+* New wp basic-firewall log export, which leaves visitors' addresses out by default.
+* The Log screen shows and filters on each verdict's outcome; Site Health reports missing table columns and indexes. Challenges are logged at warning.
+* Preset rules are logged under the preset's name. Update alerts or queries that filter on the old plugin class names.
 
 = 1.0.0-rc.9 =
 * Bundles kanopi/firewall 2.38.0.
