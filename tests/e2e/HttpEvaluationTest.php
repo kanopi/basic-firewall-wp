@@ -198,6 +198,7 @@ final class HttpEvaluationTest extends TestCase {
 			'status'   => (int) wp_remote_retrieve_response_code( $response ),
 			'body'     => (string) wp_remote_retrieve_body( $response ),
 			'location' => (string) wp_remote_retrieve_header( $response, 'location' ),
+			'retry'    => (string) wp_remote_retrieve_header( $response, 'retry-after' ),
 			'cache'    => array(
 				'Cache-Control'     => (string) wp_remote_retrieve_header( $response, 'cache-control' ),
 				'Pragma'            => (string) wp_remote_retrieve_header( $response, 'pragma' ),
@@ -304,16 +305,13 @@ final class HttpEvaluationTest extends TestCase {
 	/**
 	 * A challenge rule serves an interstitial rather than the page.
 	 *
-	 * Asserted on the BODY, not the status, and that is the finding rather than
-	 * a workaround. In blocking mode the library composes and sends the
-	 * interstitial itself and then exits, so this plugin's outcome responder --
-	 * which answers 503 with a Retry-After -- never runs. That responder is only
-	 * reached on the exception path, which is what the request tester uses.
-	 *
-	 * The library answers 200, and 200 is right: the visitor is not being
-	 * refused, they are being handed a puzzle. What identifies it is the page
-	 * itself, which carries `noindex, nofollow` and `Cache-Control: no-store` so
-	 * that neither a crawler nor a CDN keeps it.
+	 * Asserted on the BODY, not the status. In blocking mode the library
+	 * composes and sends the interstitial itself and then exits, so this
+	 * plugin's outcome responder never runs; the status is the Challenge
+	 * screen's, 429 by default since library 2.41.0 (#97), and the next test
+	 * pins it in both modes. What identifies a challenge is the page itself,
+	 * which carries `noindex, nofollow` and `Cache-Control: no-store` so that
+	 * neither a crawler nor a CDN keeps it.
 	 */
 	public function test_a_challenge_rule_serves_an_interstitial(): void {
 		$this->given_rules(
@@ -401,15 +399,18 @@ final class HttpEvaluationTest extends TestCase {
 			),
 		);
 
-		foreach ( array(
-			'exception' => 503,
-			'block'     => 200,
-		) as $mode => $status ) {
+		/*
+		 * The same status in both modes (#97): 429 with Retry-After, the
+		 * Challenge screen's default. Block mode used to send 200, which
+		 * Pantheon bills as a visit, and exception mode 503.
+		 */
+		foreach ( array( 'exception', 'block' ) as $mode ) {
 			$this->given_rules( array( $rule ), $mode );
 
 			$response = $this->request( $path . '?fresh=' . wp_rand() );
 
-			$this->assertSame( $status, $response['status'], $mode . ': not challenged.' );
+			$this->assertSame( 429, $response['status'], $mode . ': not challenged with the configured status.' );
+			$this->assertSame( '60', $response['retry'], $mode . ': no Retry-After with the 429.' );
 			$this->assertStringContainsString( 'altcha-widget', $response['body'], $mode . ': the rule\'s own provider did not render the page.' );
 			$this->assertStringNotContainsString( 'wp-content/themes', $response['body'], $mode . ': WordPress served the page.' );
 			$this->assertSame(
