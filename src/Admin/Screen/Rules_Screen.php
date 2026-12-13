@@ -12,6 +12,7 @@ namespace Kanopi\BasicFirewall\Admin\Screen;
 use Kanopi\BasicFirewall\Admin\Admin;
 use Kanopi\BasicFirewall\Admin\Notices;
 use Kanopi\BasicFirewall\Admin\Screen;
+use Kanopi\BasicFirewall\Compiler\Compiled_Rules;
 use Kanopi\BasicFirewall\Compiler\Evaluation_Order;
 use Kanopi\BasicFirewall\RuleType\Rule_Type;
 use Kanopi\BasicFirewall\RuleType\Rule_Type_Base;
@@ -287,8 +288,90 @@ final class Rules_Screen extends Screen {
 			esc_html__( 'Add a rule', 'basic-firewall' )
 		);
 
-		$this->render_table();
+		$advanced = $this->render_advanced_notice();
+
+		$this->render_table( $advanced );
 		$this->render_import();
+	}
+
+	/**
+	 * Say when the Advanced YAML adds to, or replaces, the rules listed here.
+	 *
+	 * The table is the Rules screen's own rules, and the firewall runs the
+	 * compiled configuration (#96). A plugin written in the Advanced YAML runs
+	 * without appearing here, and a `plugins:` list there replaces every rule
+	 * on this screen -- which would otherwise go on looking like it runs.
+	 *
+	 * @return int How many rules the Advanced YAML adds.
+	 */
+	private function render_advanced_notice(): int {
+		if ( '' === trim( (string) $this->plugin()->settings()->get( 'advanced_yaml', '' ) ) ) {
+			return 0;
+		}
+
+		$compiled = Compiled_Rules::read();
+
+		if ( null !== $compiled['error'] ) {
+			return 0;
+		}
+
+		$advanced = count(
+			array_filter(
+				$compiled['entries'],
+				static fn ( array $entry ): bool => Compiled_Rules::SOURCE_ADVANCED === $entry['source'] && null !== $entry['position']
+			)
+		);
+
+		if ( ! $compiled['replaced'] && 0 === $advanced ) {
+			return 0;
+		}
+
+		$link = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( Admin::url( 'basic-firewall-advanced' ) ),
+			esc_html__( 'Advanced', 'basic-firewall' )
+		);
+
+		if ( $compiled['replaced'] ) {
+			printf(
+				'<div class="notice notice-warning inline"><p>%s</p><p>%s</p></div>',
+				wp_kses_post(
+					sprintf(
+						/* translators: 1: number of rules, 2: link to the Advanced screen. */
+						_n(
+							'<strong>None of the rules below are being evaluated.</strong> The YAML on the %2$s screen has a <code>plugins:</code> list, which replaces this screen\'s rules rather than adding to them. It runs %1$d rule instead.',
+							'<strong>None of the rules below are being evaluated.</strong> The YAML on the %2$s screen has a <code>plugins:</code> list, which replaces this screen\'s rules rather than adding to them. It runs %1$d rules instead.',
+							$advanced,
+							'basic-firewall'
+						),
+						$advanced,
+						$link
+					)
+				),
+				wp_kses_post( __( 'To run both, move these rules into that list, or remove the list and keep its rules here. <code>wp basic-firewall rules</code> lists everything the firewall is running, in order.', 'basic-firewall' ) )
+			);
+
+			return $advanced;
+		}
+
+		printf(
+			'<div class="notice notice-info inline"><p>%s</p></div>',
+			wp_kses_post(
+				sprintf(
+					/* translators: 1: number of rules, 2: link to the Advanced screen. */
+					_n(
+						'%1$d more rule, written in the YAML on the %2$s screen, runs alongside these and is not listed here. <code>wp basic-firewall rules</code> lists everything the firewall is running, in order.',
+						'%1$d more rules, written in the YAML on the %2$s screen, run alongside these and are not listed here. <code>wp basic-firewall rules</code> lists everything the firewall is running, in order.',
+						$advanced,
+						'basic-firewall'
+					),
+					$advanced,
+					$link
+				)
+			)
+		);
+
+		return $advanced;
 	}
 
 	/**
@@ -344,10 +427,19 @@ final class Rules_Screen extends Screen {
 
 	/**
 	 * The rule listing.
+	 *
+	 * @param int $advanced How many rules the Advanced YAML adds, so an empty
+	 *                      screen does not claim the firewall evaluates nothing.
 	 */
-	private function render_table(): void {
+	private function render_table( int $advanced = 0 ): void {
 		$rules    = (array) $this->plugin()->settings()->get( 'rules', array() );
 		$registry = $this->plugin()->rule_types();
+
+		if ( array() === $rules && 0 < $advanced ) {
+			printf( '<p>%s</p>', esc_html__( 'No rules on this screen yet.', 'basic-firewall' ) );
+
+			return;
+		}
 
 		if ( array() === $rules ) {
 			printf(

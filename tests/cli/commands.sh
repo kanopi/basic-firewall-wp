@@ -131,14 +131,17 @@ expect ok 'early-report dumps both reports as json' '"last_anomaly"' early-repor
 expect ok 'early-report renders as yaml' 'last_request:' early-report --format=yaml
 expect fail 'early-report refuses an unknown format' '' early-report --format=table
 # The listing claims evaluation order, so it has to carry the library's
-# partitioning -- position and stage -- rather than a weight sort. A site with
-# no rules says so instead, which is also a pass.
+# partitioning -- position and stage -- rather than a weight sort, and say
+# where each rule came from, because it lists the compiled configuration:
+# Advanced YAML and preset rules included (#96). A site with no rules says so
+# instead, which is also a pass.
+expect ok 'status counts the compiled rules' 'Rules compiled' status
 rules_listing=$($WP basic-firewall rules --format=csv </dev/null 2>&1)
 if printf '%s' "$rules_listing" | grep -qF 'No rules are configured' \
-	|| printf '%s' "$rules_listing" | head -1 | grep -qF 'order,stage,id,type,response,weight,enabled,status'; then
-	report pass 'rules lists by position and stage'
+	|| printf '%s' "$rules_listing" | grep -qF 'order,stage,source,id,type,response,weight,enabled,status'; then
+	report pass 'rules lists by position, stage and source'
 else
-	report fail 'rules lists by position and stage' "$(printf '%s' "$rules_listing" | head -1)"
+	report fail 'rules lists by position, stage and source' "$(printf '%s' "$rules_listing" | head -1)"
 fi
 expect ok 'rules renders as json' '' rules --format=json
 expect ok 'sources lists the presets' '' sources

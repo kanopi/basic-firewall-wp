@@ -21,6 +21,7 @@ use Kanopi\BasicFirewall\Plugin;
  *
  * @covers \Kanopi\BasicFirewall\Admin\Screen\Rules_Screen
  * @covers \Kanopi\BasicFirewall\Compiler\Evaluation_Order
+ * @covers \Kanopi\BasicFirewall\Compiler\Compiled_Rules
  */
 final class RulesScreenOrderTest extends Settings_Snapshot {
 
@@ -103,6 +104,42 @@ final class RulesScreenOrderTest extends Settings_Snapshot {
 			array_keys( $sorted ),
 			'The screen is not in evaluation order.'
 		);
+	}
+
+	/**
+	 * A `plugins:` list in the Advanced YAML is said to replace the screen's rules (#96).
+	 */
+	public function test_the_screen_says_when_the_advanced_yaml_replaces_its_rules(): void {
+		$settings = Plugin::instance()->settings();
+
+		$settings->set( 'rules', array( $this->rule( 'screen-replaced', 'block', 0 ) ) );
+		$settings->set( 'advanced_yaml', "plugins:\n  - plugin: Kanopi\\Firewall\\Plugins\\Url\n    response: block\n    metadata:\n      name: yaml-only\n      rules:\n        - { variable: path, operator: contains, value: /yaml-only }\n" );
+		Plugin::instance()->rebuild();
+
+		$html = $this->rendered();
+
+		$this->assertStringContainsString( 'None of the rules below are being evaluated.', $html );
+		$this->assertStringContainsString( 'It runs 1 rule instead.', $html );
+
+		$settings->set( 'advanced_yaml', "bypass:\n  Kanopi\\Firewall\\Plugins\\Url:\n    metadata:\n      name: yaml-extra\n      rules:\n        - { variable: path, operator: equals, value: /healthz }\n" );
+		Plugin::instance()->rebuild();
+
+		$html = $this->rendered();
+
+		$this->assertStringNotContainsString( 'None of the rules below', $html );
+		$this->assertStringContainsString( '1 more rule, written in the YAML', $html );
+	}
+
+	/**
+	 * The screen's markup.
+	 */
+	private function rendered(): string {
+		$_GET = array();
+
+		ob_start();
+		( new Rules_Screen() )->render();
+
+		return (string) ob_get_clean();
 	}
 
 	/**

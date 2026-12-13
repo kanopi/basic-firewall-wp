@@ -106,4 +106,77 @@ final class Evaluation_Order {
 
 		return array_merge( $ordered, $disabled );
 	}
+
+	/**
+	 * Compiled plugin entries in evaluation order, each with where it came from.
+	 *
+	 * The same partition and sort as of(), over what the library is actually
+	 * handed rather than what the Rules screen holds: this site's own `plugins:`
+	 * -- the Advanced YAML included, which may have replaced them -- and each
+	 * `configs:` include after it, in the order the library appends them. The
+	 * sources are given in that order, so a tie in weight breaks the way the
+	 * library's stable sort breaks it.
+	 *
+	 * A disabled entry (`enable: false`) comes last with no position, as in
+	 * of(); so does an entry that is not a map, which the library skips.
+	 *
+	 * @param list<array{source: string, plugins: array<int|string, mixed>}> $sources Where each list came from, in load order.
+	 *
+	 * @return list<array{position: int|null, stage: string, source: string, plugin: array<string, mixed>}>
+	 */
+	public static function of_compiled( array $sources ): array {
+		$entries  = array();
+		$disabled = array();
+		$all      = array();
+
+		foreach ( $sources as $source ) {
+			foreach ( $source['plugins'] as $plugin ) {
+				if ( ! is_array( $plugin ) ) {
+					continue;
+				}
+
+				$index = count( $all );
+				$all[] = array(
+					'source' => $source['source'],
+					'plugin' => $plugin,
+				);
+
+				if ( ! ( $plugin['enable'] ?? true ) ) {
+					$disabled[] = array(
+						'position' => null,
+						'stage'    => '',
+						'source'   => $source['source'],
+						'plugin'   => $plugin,
+					);
+
+					continue;
+				}
+
+				$entries[] = array(
+					'response' => $plugin['response'] ?? 'block',
+					'weight'   => $plugin['weight'] ?? 0,
+					'enable'   => true,
+					'bfw_rule' => $index,
+				);
+			}
+		}
+
+		$partitioned = PluginConfigNormalizer::partitionAndSort( $entries );
+		$ordered     = array();
+		$position    = 0;
+
+		foreach ( self::STAGES as $stage ) {
+			foreach ( (array) ( $partitioned[ $stage ] ?? array() ) as $entry ) {
+				$found     = $all[ (int) $entry['bfw_rule'] ];
+				$ordered[] = array(
+					'position' => ++$position,
+					'stage'    => $stage,
+					'source'   => $found['source'],
+					'plugin'   => $found['plugin'],
+				);
+			}
+		}
+
+		return array_merge( $ordered, $disabled );
+	}
 }

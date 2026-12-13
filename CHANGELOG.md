@@ -7,6 +7,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wp basic-firewall rules` lists what the firewall runs** (#96). It used to
+  list only the Rules screen's rules. It now reads the compiled configuration,
+  so plugins written in the Advanced YAML and every enabled preset's rules are
+  listed too, in evaluation order, with a new `source` column (`rules`,
+  `advanced_yaml` or `preset:<name>`). A `plugins:` list in the Advanced YAML
+  replaces the Rules screen's rules. Those rules used to be listed as running;
+  they're now listed as "NOT EVALUATED — replaced by the Advanced YAML plugins
+  list", and the Rules screen shows a warning saying none of its rules are
+  being evaluated. With no Rules screen rules, the command no longer says "No
+  rules are configured." while the Advanced YAML is enforcing rules.
+  `wp basic-firewall status` adds a "Rules compiled" count by source. Scripts
+  that parse the CSV or JSON output gain the `source` column.
+
 ## [1.0.0-rc.10]
 
 **Tenth release candidate for 1.0.0.** Published as a GitHub pre-release, so
