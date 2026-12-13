@@ -309,7 +309,7 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 
 		$response = $this->request( '/bfw-early-match' );
 
-		$this->assertSame( 503, $response['status'], 'A matching request was not challenged on the early path.' );
+		$this->assertSame( 429, $response['status'], 'A matching request was not challenged on the early path.' );
 		$this->assertStringNotContainsString( self::SERVED, $response['body'] );
 		$this->assertStringContainsString( 'Verification required', $response['body'], 'The interstitial was not rendered.' );
 		$this->assertStringContainsString( 'challenge-form', $response['body'], 'The page has no form to answer the challenge with.' );
@@ -352,7 +352,7 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 		$response = $this->request( '/learning-resources/some-page/?fresh=' . wp_rand(), array( 'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36' ) );
 
 		$this->assertStringNotContainsString( self::SERVED, $response['body'], 'The challenged request went on to WordPress.' );
-		$this->assertSame( 503, $response['status'], 'A matching request was not challenged on the early path.' );
+		$this->assertSame( 429, $response['status'], 'A matching request was not challenged on the early path.' );
 		$this->assertStringContainsString( 'altcha-widget', $response['body'], 'The rule\'s own provider did not render the interstitial.' );
 		$this->assertStringContainsString( 'name="challenge_provider" value="altcha|', $response['body'], 'The signed token does not name the rule\'s provider.' );
 		$this->assert_no_store( $response );
@@ -533,7 +533,7 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 		// And the safeguard: solved a moment ago, but the pass did not come back.
 		$lost = $this->request( '/bfw-early-match', array( 'Cookie' => $cookies[1]['name'] . '=' . time() ) );
 
-		$this->assertSame( 503, $lost['status'] );
+		$this->assertSame( 429, $lost['status'] );
 		$this->assertStringContainsString( 'the verification cookie did not come back', $lost['body'], 'A visitor whose pass went missing was challenged again without being told.' );
 		$this->assertMatchesRegularExpression( '#class="notices".*the verification cookie did not come back.*<form#s', $lost['body'], 'The notice is not the library\'s, above the form.' );
 		$this->assert_no_store( $lost );
@@ -1244,7 +1244,7 @@ final class EarlyPathExceptionModeTest extends Settings_Snapshot {
 		// On a response the bootstrap writes itself.
 		$challenged = $this->request( '/bfw-early-match', array( 'X-Bfw-Test-Debug' => '1' ) );
 
-		$this->assertSame( 503, $challenged['status'] );
+		$this->assertSame( 429, $challenged['status'] );
 
 		$report = json_decode( $challenged['debug'], true );
 

@@ -126,6 +126,8 @@ final class SiteSettingsHonouredTest extends Honoured_Settings {
 		'challenge.path'                                  => 'test_challenge_section',
 		'challenge.cookie_name'                           => 'test_challenge_section',
 		'challenge.cookie_path'                           => 'test_challenge_cookie_path',
+		'challenge.status_code'                           => 'test_challenge_status',
+		'challenge.retry_after'                           => 'test_challenge_status',
 		'challenge.header_name'                           => 'test_challenge_section',
 		'challenge.audience'                              => 'test_challenge_section',
 		'challenge.page.title'                            => 'test_challenge_page',
@@ -1200,6 +1202,55 @@ final class SiteSettingsHonouredTest extends Honoured_Settings {
 		);
 
 		$this->assertSame( '/work', self::property( $firewall, 'challengeConfig' )['cookie_path'] ?? null );
+	}
+
+	/**
+	 * The challenge page's status and Retry-After reach the library (2.41.0, #97).
+	 *
+	 * 429 and 60 when nothing is chosen, so block mode is no longer a billed 200.
+	 */
+	public function test_challenge_status(): void {
+		$rules = array(
+			$this->rule(
+				'work',
+				'url',
+				array(
+					'match_type' => 'any',
+					'conditions' => array( self::condition( 'path', 'equals', '/work' ) ),
+				),
+				array( 'response' => 'challenge' )
+			),
+		);
+
+		$firewall = $this->build(
+			array(
+				'challenge' => array(
+					'provider' => 'math',
+					'secret'   => str_repeat( 'k', 48 ),
+				),
+				'rules'     => $rules,
+			)
+		);
+		$config   = self::property( $firewall, 'challengeConfig' );
+
+		$this->assertSame( 429, $config['status_code'] ?? null );
+		$this->assertSame( 60, $config['retry_after'] ?? null );
+
+		$firewall = $this->build(
+			array(
+				'challenge' => array(
+					'provider'    => 'math',
+					'secret'      => str_repeat( 'k', 48 ),
+					'status_code' => 403,
+					'retry_after' => 0,
+				),
+				'rules'     => $rules,
+			)
+		);
+		$config   = self::property( $firewall, 'challengeConfig' );
+
+		$this->assertSame( 403, $config['status_code'] ?? null );
+		$this->assertSame( 0, $config['retry_after'] ?? null );
 	}
 
 	/**

@@ -789,6 +789,28 @@ final class Schema {
 					'label'   => 'Path the pass token cookie is sent under',
 					'default' => '/',
 				),
+
+				/*
+				 * 429 rather than the library's 200 (kanopi/firewall 2.41.0,
+				 * #97). Pantheon bills each address and user agent that gets a
+				 * 200 from PHP as a visit, and does not bill a 4xx, so a 200
+				 * challenge stopped a bot without stopping the bill. 429 says
+				 * "come back later", which is what a challenge means.
+				 */
+				'status_code'      => array(
+					'type'    => 'int',
+					'label'   => 'HTTP status the challenge page is sent with',
+					'default' => 429,
+					'min'     => 100,
+					'max'     => 599,
+				),
+				'retry_after'      => array(
+					'type'    => 'int',
+					'label'   => 'Retry-After sent with a 429 or 503 challenge, in seconds',
+					'default' => 60,
+					'min'     => 0,
+					'max'     => 86400,
+				),
 				'header_name'      => array(
 					'type'    => 'string',
 					'label'   => 'Pass token header name',

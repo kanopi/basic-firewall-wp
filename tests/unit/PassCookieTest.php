@@ -215,7 +215,7 @@ final class PassCookieTest extends TestCase {
 	public function test_a_missing_pass_is_explained_on_the_interstitial(): void {
 		$missing = Outcome_Responder::challenge_response( $this->challenge( array( Pass_Cookie::MISSING_NOTICE ) ), $this->request( array( self::MARKER => (string) time() ) ) );
 
-		$this->assertSame( 503, $missing['status'] );
+		$this->assertSame( 429, $missing['status'] );
 		$this->assertStringContainsString( 'the verification cookie did not come back', $missing['body'] );
 		$this->assertLessThan( strpos( $missing['body'], '<form' ), strpos( $missing['body'], 'the verification cookie did not come back' ), 'The notice is not above the form.' );
 		$this->assertNotNull( $missing['warning'], 'A pass that went missing was not logged.' );
@@ -277,7 +277,9 @@ final class PassCookieTest extends TestCase {
 				'cookie_name' => self::NAME,
 				'header_name' => 'X-Firewall-Pass',
 				'notices'     => $notices,
-			)
+			),
+			429,
+			60
 		);
 	}
 

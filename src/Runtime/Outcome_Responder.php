@@ -322,10 +322,11 @@ final class Outcome_Responder {
 	 * a challenged visitor in `exception` mode got that sentence and no way to
 	 * answer it.
 	 *
-	 * 503 rather than the library's 200, because the visitor is not being
-	 * served the page they asked for, and a 403 would tell a crawler the page
-	 * is forbidden and remove it from search results. 503 with Retry-After says
-	 * "come back", which is what is meant.
+	 * Sent with the status the Challenge screen chose, which the library
+	 * carries on the exception (2.41.0, #97), so this mode answers exactly as
+	 * block mode does: 429 by default, with Retry-After when the status is 429
+	 * or 503. This mode used to send 503 with Retry-After: 60 whatever the
+	 * setting, and block mode 200.
 	 *
 	 * A challenge that cannot be rendered -- no request to render it for, or a
 	 * provider that fails -- is the refusal instead, never the page, and the
@@ -364,13 +365,34 @@ final class Outcome_Responder {
 			? 'a visitor who solved a challenge moments ago came back without the pass cookie, so the host or the browser is not returning it.'
 			: null;
 
+		$status = self::challenge_status( $outcome );
+		$extra  = 0 < $status['retry_after'] ? array( 'Retry-After' => (string) $status['retry_after'] ) : array();
+
 		// The library composes the interstitial, including whatever widget the
 		// provider needs. It is markup by contract, so it is not escaped.
 		return array(
-			'status'  => 503,
-			'headers' => self::page_headers() + array( 'Retry-After' => '60' ),
+			'status'  => $status['status'],
+			'headers' => self::page_headers() + $extra,
 			'body'    => $body,
 			'warning' => $warning,
+		);
+	}
+
+	/**
+	 * The status a challenge is answered with, and its Retry-After in seconds.
+	 *
+	 * As the library carries them on the exception (2.41.0), from the
+	 * compiled `challenge.status_code` and `retry_after`; the Retry-After is
+	 * already 0 for a status that does not carry one.
+	 *
+	 * @param ChallengeRequiredException $outcome The challenge.
+	 *
+	 * @return array{status: int, retry_after: int}
+	 */
+	public static function challenge_status( ChallengeRequiredException $outcome ): array {
+		return array(
+			'status'      => $outcome->getStatusCode(),
+			'retry_after' => max( 0, $outcome->getRetryAfter() ),
 		);
 	}
 

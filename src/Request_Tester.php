@@ -13,6 +13,7 @@ use Kanopi\BasicFirewall\Cache\Cache_Backend;
 use Kanopi\BasicFirewall\Compiler\Library_Map;
 use Kanopi\BasicFirewall\Logging\Log_Reader;
 use Kanopi\BasicFirewall\Logging\Redaction;
+use Kanopi\BasicFirewall\Runtime\Outcome_Responder;
 use Kanopi\BasicFirewall\Runtime\Request_Factory;
 use Kanopi\BasicFirewall\Support\Site_Layout;
 use Kanopi\Firewall\Exception\ChallengeRequiredException;
@@ -116,7 +117,7 @@ final class Request_Tester {
 		} catch ( ChallengeRequiredException $e ) {
 			return array(
 				'verdict' => 'challenge',
-				'status'  => 503,
+				'status'  => Outcome_Responder::challenge_status( $e )['status'],
 				'rule'    => $this->rule_from_log( $capture ),
 				'message' => __( 'The visitor would be challenged before being allowed through.', 'basic-firewall' ),
 				'log'     => $this->format_log( $capture ),

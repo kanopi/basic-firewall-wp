@@ -92,7 +92,7 @@ final class NoStoreHeadersTest extends TestCase {
 		$json = Request::create( '/basic-firewall/challenge', 'POST', array(), array(), array(), array( 'HTTP_ACCEPT' => 'application/json' ) );
 
 		return array(
-			'challenge'              => array( fn() => Outcome_Responder::challenge_response( self::challenge(), Request::create( '/learning-resources/' ) ), 503 ),
+			'challenge'              => array( fn() => Outcome_Responder::challenge_response( self::challenge(), Request::create( '/learning-resources/' ) ), 429 ),
 			'unrenderable challenge' => array( fn() => Outcome_Responder::challenge_response( new ChallengeRequiredException( 'no provider' ), Request::create( '/learning-resources/' ) ), 503 ),
 			'block'                  => array( fn() => Outcome_Responder::blocked_response( new FirewallBlockedException( 'Blocked.', 403 ) ), 403 ),
 			'lockdown'               => array( fn() => Outcome_Responder::blocked_response( new FirewallLockdownException( 'Closed.' ) ), 503 ),
@@ -106,14 +106,30 @@ final class NoStoreHeadersTest extends TestCase {
 	}
 
 	/**
-	 * A challenge is the provider's interstitial, 503 with Retry-After.
+	 * A challenge is the provider's interstitial, with the status the library carries (#97).
 	 */
 	public function test_a_challenge_is_the_interstitial(): void {
 		$response = Outcome_Responder::challenge_response( self::challenge(), Request::create( '/learning-resources/' ) );
 
 		$this->assertSame( '<form id="challenge-form">stub</form>', $response['body'] );
+		$this->assertSame( 429, $response['status'] );
 		$this->assertSame( '60', $response['headers']['Retry-After'] );
 		$this->assertNull( $response['warning'] );
+	}
+
+	/**
+	 * Exception mode follows the configured status, and sends Retry-After only when it has one.
+	 */
+	public function test_a_challenge_follows_the_configured_status(): void {
+		$forbidden = Outcome_Responder::challenge_response( self::challenge( false, 403, 0 ), Request::create( '/learning-resources/' ) );
+
+		$this->assertSame( 403, $forbidden['status'] );
+		$this->assertArrayNotHasKey( 'Retry-After', $forbidden['headers'] );
+
+		$unavailable = Outcome_Responder::challenge_response( self::challenge( false, 503, 120 ), Request::create( '/learning-resources/' ) );
+
+		$this->assertSame( 503, $unavailable['status'] );
+		$this->assertSame( '120', $unavailable['headers']['Retry-After'] );
 	}
 
 	/**
@@ -186,9 +202,11 @@ final class NoStoreHeadersTest extends TestCase {
 	/**
 	 * A challenge with a stub provider.
 	 *
-	 * @param bool $throws Whether rendering throws.
+	 * @param bool $throws      Whether rendering throws.
+	 * @param int  $status      The status the library carries for it.
+	 * @param int  $retry_after The Retry-After the library carries for it.
 	 */
-	private static function challenge( bool $throws = false ): ChallengeRequiredException {
+	private static function challenge( bool $throws = false, int $status = 429, int $retry_after = 60 ): ChallengeRequiredException {
 		$provider = new class( $throws ) implements ChallengeProviderInterface {
 
 			/**
@@ -240,6 +258,6 @@ final class NoStoreHeadersTest extends TestCase {
 			}
 		};
 
-		return new ChallengeRequiredException( 'Challenge required by plugin: stub', null, $provider, 'stub', array() );
+		return new ChallengeRequiredException( 'Challenge required by plugin: stub', null, $provider, 'stub', array(), $status, $retry_after );
 	}
 }

@@ -379,7 +379,7 @@ loaded without WordPress:
 | Block | in `bootstrap.php` | the status and message, `no-store` |
 | Lockdown | in `bootstrap.php` | 503 and its `Retry-After` |
 | Redirect | in `bootstrap.php` | the rule's destination and status, `no-store` |
-| Challenge | in `bootstrap.php` | the library's interstitial, 503, `Retry-After` |
+| Challenge | in `bootstrap.php` | the library's interstitial, with the Challenge screen's status (429 by default) and `Retry-After` |
 | Solved challenge | at `muplugins_loaded` | the pass cookie, and JSON for the interstitial's script |
 
 Not later, from the mu-plugin, because `advanced-cache.php` runs in between: a
@@ -973,6 +973,7 @@ wants, in its own language and colours:
 | Challenge | Challenge screen, *Challenge page* | Tab title, heading, intro line, button label, error message, notices, and its own language, CSS and stylesheet |
 | Block | General screen, *Block and lockdown pages* | Off or on, tab title, heading. Its text is the banning message, a paragraph per line |
 | Lockdown | General screen, *Block and lockdown pages* | Off or on, tab title, heading, message |
+| All three | General screen, *Page appearance* | Language tag, extra CSS, a stylesheet |
 
 The arithmetic challenge asks one sum per page. From `kanopi/firewall` 2.40.0
 each question can be solved once and takes three answers, then the visitor is
@@ -981,7 +982,36 @@ limit, from 1 to 20
 ([kanopi/firewall#511](https://github.com/kanopi/firewall/issues/511)). Before,
 one question took any number of answers, so a script could try every possible
 sum.
-| All three | General screen, *Page appearance* | Language tag, extra CSS, a stylesheet |
+
+#### The status a challenge is sent with
+
+**Challenge page status** on the Challenge screen (`challenge.status_code`,
+`kanopi/firewall` 2.41.0) sets the HTTP status the challenge page is sent with.
+The default is **429**, and both block and exception mode follow it. Before
+this setting, block mode sent the page as 200 and exception mode sent 503.
+
+The 200 cost money on Pantheon. Pantheon counts each IP address and user agent
+per day that gets a 200 from PHP as a billed visit, and doesn't count a 4xx
+([Measuring Site Traffic](https://docs.pantheon.io/guides/account-mgmt/traffic/measure)).
+So a challenge stopped a bot without stopping the bill, and under a
+residential-proxy crawl that was most of what the rule handled (#97). 429 isn't
+billed, and it tells the client to come back later.
+
+| Status | Billed on Pantheon | Notes |
+|---|---|---|
+| 429 (default) | No | "Come back later". Sent with `Retry-After` |
+| 403 | No | A crawler may treat the page as forbidden |
+| 503 | Not documented | Temporary. Sent with `Retry-After` |
+| 200 | Yes | For clients that won't show a non-2xx page |
+
+`Retry-After` (`challenge.retry_after`, 60 seconds by default) is sent only with
+429 and 503. Set it to `0` to send none.
+
+Before relying on a non-200 status, send a challenge through your real stack. A
+CDN or proxy may replace a non-2xx page with its own error page, and some apps'
+built-in browsers do the same, which leaves the visitor nothing to solve. Keep
+search engines you want indexed out of your challenge rules: a crawler that
+keeps getting 429 or 503 backs off and can drop the page.
 
 The challenge page's own CSS is added after *Page appearance*'s, so a site's
 colours carry over and the challenge page only says what is different. Its own
