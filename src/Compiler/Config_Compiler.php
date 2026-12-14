@@ -1653,6 +1653,19 @@ final class Config_Compiler {
 			$compiled['cookie_path'] = $cookie_path;
 		}
 
+		/*
+		 * The status the interstitial is sent with, and its Retry-After
+		 * (library 2.41.0, #97). Written out even at their defaults, so the
+		 * compiled file says what the visitor gets. Both modes follow it:
+		 * block mode because the library sends the page, exception mode
+		 * because Outcome_Responder reads it back off the exception.
+		 */
+		$status = (int) ( $challenge['status_code'] ?? 429 );
+		$status = ( $status < 100 || $status > 599 ) ? 429 : $status;
+
+		$compiled['status_code'] = $status;
+		$compiled['retry_after'] = max( 0, (int) ( $challenge['retry_after'] ?? 60 ) );
+
 		$secret = Challenge_Secret::resolve();
 
 		if ( null === $secret ) {

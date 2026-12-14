@@ -7,6 +7,27 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+Bundles kanopi/firewall 2.41.0 (from 2.40.0).
+
+### What changes on upgrade
+
+- **Challenged visitors get a 429, not a 200 or a 503** (#97). Block mode used
+  to send the challenge page as 200, which Pantheon bills as a visit, and
+  exception mode sent 503. Both now send **Challenge page status** from the
+  Challenge screen, 429 by default, with `Retry-After: 60`. Choose 200 there to
+  keep the old block-mode behaviour. Anything that alerts on or counts
+  challenge responses by status will see 429. Check a challenge through your
+  CDN or proxy, which may replace a non-2xx page with its own error page.
+
+### Added
+
+- **Challenge page status and Retry-After** on the Challenge screen (#97),
+  compiled to the library's new `challenge.status_code` and
+  `challenge.retry_after` (kanopi/firewall 2.41.0). Offers 429 (the default),
+  403, 503 and 200. A status set by an import is shown as it is rather than
+  changed on save. The request tester reports the configured status for a
+  challenge.
+
 ### Fixed
 
 - **`wp basic-firewall rules` lists what the firewall runs** (#96). It used to

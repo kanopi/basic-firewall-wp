@@ -63,6 +63,8 @@ final class Challenge_Screen extends Screen {
 		$all['challenge']['header_name'] = $this->posted( 'header_name' );
 		$all['challenge']['audience']    = $this->posted( 'audience' );
 		$all['challenge']['ttl']         = (int) $this->posted( 'ttl', '3600' );
+		$all['challenge']['status_code'] = (int) $this->posted( 'status_code', '429' );
+		$all['challenge']['retry_after'] = max( 0, (int) $this->posted( 'retry_after', '60' ) );
 
 		foreach ( Page_Settings::CHALLENGE_TEXT_KEYS as $key ) {
 			$all['challenge']['page'][ $key ] = $this->posted( 'page_' . $key );
@@ -220,6 +222,8 @@ final class Challenge_Screen extends Screen {
 			)
 		);
 
+		$this->render_status_row();
+
 		$this->row(
 			__( 'Challenge path', 'basic-firewall' ),
 			self::text( 'path', (string) $settings->get( 'challenge.path', '' ) ),
@@ -342,6 +346,39 @@ final class Challenge_Screen extends Screen {
 		);
 
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * The status the challenge page is sent with, and its Retry-After.
+	 *
+	 * Library 2.41.0 (#97). 429 by default because Pantheon bills a 200 from
+	 * PHP as a visit and does not bill a 4xx; both modes follow it. A status
+	 * set some other way -- an import -- is offered as it
+	 * is, so saving the screen does not quietly change it.
+	 */
+	private function render_status_row(): void {
+		$settings = $this->plugin()->settings();
+		$current  = (int) $settings->get( 'challenge.status_code', 429 );
+		$options  = array(
+			'429' => __( '429 Too Many Requests — not billed as a visit on Pantheon (recommended)', 'basic-firewall' ),
+			'403' => __( '403 Forbidden — not billed; a crawler may treat the page as forbidden', 'basic-firewall' ),
+			'503' => __( '503 Service Unavailable — temporary; Pantheon does not say whether it is billed', 'basic-firewall' ),
+			'200' => __( '200 OK — billed as a visit on Pantheon; for a client that will not show a non-2xx page', 'basic-firewall' ),
+		);
+
+		if ( ! isset( $options[ (string) $current ] ) ) {
+			/* translators: %d: HTTP status code. */
+			$options[ (string) $current ] = sprintf( __( '%d — set outside this screen', 'basic-firewall' ), $current );
+		}
+
+		$this->row(
+			__( 'Challenge page status', 'basic-firewall' ),
+			self::select( 'status_code', $options, (string) $current )
+				. ' ' . esc_html__( 'Retry-After', 'basic-firewall' ) . ' '
+				. self::text( 'retry_after', (string) $settings->get( 'challenge.retry_after', 60 ), 'number', 'min="0" max="86400"' )
+				. ' ' . esc_html__( 'seconds', 'basic-firewall' ),
+			__( 'The HTTP status a challenged visitor gets with the page. Pantheon counts each address and browser that gets a 200 from PHP as a billed visit, and does not count a 4xx, so a challenge sent as 200 stops a bot without stopping the bill. <strong>429</strong> is not billed and says "come back later". Retry-After is sent with 429 and 503 only; 0 sends none.<br><br>Before relying on a non-200 status, check a challenge through your real stack: a CDN or proxy may swap a non-2xx page for its own error page, and some apps\' built-in browsers do the same, which leaves nothing to solve. Keep search engines you want indexed out of challenge rules: a crawler that keeps getting 429 or 503 backs off and can drop the page.', 'basic-firewall' )
+		);
 	}
 
 	/**
