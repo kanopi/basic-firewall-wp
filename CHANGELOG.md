@@ -7,7 +7,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-Bundles kanopi/firewall 2.41.0 (from 2.40.0).
+## [1.0.0-rc.11]
+
+**Eleventh release candidate for 1.0.0.** Published as a GitHub pre-release, so
+the `releases/latest/download` URL does not serve it; install it by its own URL.
+It bundles kanopi/firewall 2.41.0 (from 2.40.0). Challenged visitors get a 429
+with `Retry-After: 60` instead of a 200 (block mode) or a 503 (exception mode),
+set by a new **Challenge page status** on the Challenge screen.
+`wp basic-firewall rules` now lists every rule the firewall runs, including the
+Advanced YAML's and the presets', with their source. **Read "What changes on
+upgrade" first**: alerts or dashboards that count challenge responses by status
+will see 429. What changed since 1.0.0-rc.10 is below.
 
 ### What changes on upgrade
 

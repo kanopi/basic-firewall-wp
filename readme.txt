@@ -4,7 +4,7 @@ Tags: security, firewall, rate limiting, bot protection, waf
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.0.0-rc.10
+Stable tag: 1.0.0-rc.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -140,6 +140,11 @@ proxy too.
 4. Blocked clients, with an address lookup that works on every backend.
 
 == Changelog ==
+
+= 1.0.0-rc.11 =
+* Bundles kanopi/firewall 2.41.0.
+* Challenged visitors get a 429 with Retry-After: 60, in block and exception mode alike (block mode used to send 200, which Pantheon bills as a visit; exception mode sent 503). Choose another status under Challenge page status on the Challenge screen. Update alerts that count challenge responses by status.
+* wp basic-firewall rules lists every compiled rule, including the Advanced YAML's and every enabled preset's, in evaluation order with a source column. Rules screen rules replaced by an Advanced YAML plugins list are marked NOT EVALUATED, and the Rules screen warns about it. wp basic-firewall status counts the compiled rules.
 
 = 1.0.0-rc.10 =
 * Bundles kanopi/firewall 2.40.0.
